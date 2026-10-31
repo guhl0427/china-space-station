@@ -5,7 +5,6 @@ import {
   addHandrails,
   createAntennaDish,
   createDockingPort,
-  createLatticeBeam,
   createNavLight,
   createThrusterCluster,
   cylinderX,
@@ -288,7 +287,7 @@ function buildCore(materials: StationMaterials): {
   group.add(bigCone);
 
   const big = createHullModule({
-    length: 6.2,
+    length: 6.0,
     radius: 2.1,
     title: '天和核心舱',
     subtitle: 'TIANHE',
@@ -298,7 +297,7 @@ function buildCore(materials: StationMaterials): {
     ribs: 5,
     plateX: 0,
   });
-  big.position.x = -8.7;
+  big.position.x = -8.6;
   group.add(big);
 
   const bigGoldWrap = cylinderX(2.115, 2.115, 0.75, materials.gold, 72);
@@ -309,14 +308,11 @@ function buildCore(materials: StationMaterials): {
   bigGoldWrapB.position.x = -11.25;
   group.add(bigGoldWrapB);
 
-  // 尾部资源舱
-  const resourceCone = cylinderX(2.1, 1.85, 0.35, materials.hull, 48);
-  resourceCone.position.x = -11.95;
-  group.add(resourceCone);
-
+  // 尾部资源舱：真实天和的资源舱保持 4.2m 全直径、长 2.1m，直到最后的后端通道
+  // 才收窄到 2.7m 直径的对接环。原先提前收窄成 3.7m 的锥段会让核心舱显得短而鼓。
   const resource = createHullModule({
-    length: 2.0,
-    radius: 1.85,
+    length: 2.1,
+    radius: 2.1,
     title: '天和核心舱',
     subtitle: 'TIANHE',
     materials,
@@ -325,20 +321,24 @@ function buildCore(materials: StationMaterials): {
     ribs: 2,
     plateX: 0,
   });
-  resource.position.x = -12.9;
+  resource.position.x = -12.65;
   group.add(resource);
 
-  const aftCone = cylinderX(1.85, 1.35, 0.35, materials.hull, 48);
-  aftCone.position.x = -14.0;
+  const resourceRing = ringX(2.115, 0.05, materials.gold, 72);
+  resourceRing.position.x = -11.65;
+  group.add(resourceRing);
+
+  const aftCone = cylinderX(2.1, 1.35, 0.7, materials.hull, 48);
+  aftCone.position.x = -14.05;
   group.add(aftCone);
 
   const aftRing = ringX(1.4, 0.075, materials.gold, 48);
-  aftRing.position.x = -14.15;
+  aftRing.position.x = -14.42;
   group.add(aftRing);
 
   const aftPort = createDockingPort(1.2, materials, false);
   aftPort.rotation.y = Math.PI;
-  aftPort.position.x = -14.28;
+  aftPort.position.x = -14.4;
   group.add(aftPort);
 
   // 中国国旗与识别标志
@@ -412,45 +412,33 @@ function buildCore(materials: StationMaterials): {
     }
   }
 
-  // 核心舱太阳翼：两片 12.6m 单翼，向 ±Y 展开。
-  // 太阳翼对日跟踪时绕展开轴整圈转动，翼面扫掠半径约 2.96m。
-  // 机械臂基座距翼轴只有 2.67m，翼根外移前会被扫掠面切到；
-  // 大柱段半径 2.1m，翼根导轨在旋转到朝向舱体时也会切进舱壁。
-  // 因此把翼根外移到 ±2.8m：高于肩关节顶端（2.46m），也超出大柱段半径，
-  // 再用驱动机构与斜撑补足 1.1m 的安装间距。
-  const wingRootY = 2.8;
+  // 核心舱太阳翼：单翼 12m 级、双翼展 28.4m，与真实天和一致。
+  // 真实天和的翼片沿 T 字横轴（Z）从大柱段两侧水平展开，翼面绕该轴整圈对日转动。
+  const wingRootZ = 2.15;
   for (const side of [1, -1] as const) {
-    const wing = createLargeWing(12.6, 5.8, materials, side);
-    wing.position.set(-4.75, side * wingRootY, 0);
-    wing.rotation.y = 0.75;
-    group.add(wing);
+    const mount = new THREE.Group();
+    mount.position.set(-7.0, 0, side * wingRootZ);
+    mount.rotation.x = side * (Math.PI / 2);
+    group.add(mount);
+
+    const wing = createLargeWing(12.05, 5.4, materials, 1);
+    mount.add(wing);
     wings.push(wing);
 
-    const drive = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.72, 24), materials.gold);
-    drive.geometry.rotateX(Math.PI / 2);
-    drive.position.set(-4.75, side * (wingRootY + 0.15), 0);
+    // 对日定向驱动筒：轴线沿 Z，翼面绕它整圈转动
+    const drive = cylinderZ(0.44, 0.44, 0.6, materials.gold, 24);
+    drive.position.set(-7.0, 0, side * 1.95);
     group.add(drive);
 
-    const driveRing = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.04, 8, 32), materials.silver);
-    driveRing.rotation.x = Math.PI / 2;
-    driveRing.position.set(-4.75, side * (wingRootY - 0.17), 0);
+    const driveRing = ringZ(0.46, 0.04, materials.silver, 32);
+    driveRing.position.set(-7.0, 0, side * 2.28);
     group.add(driveRing);
-
-    for (const z of [-0.8, 0.8]) {
-      group.add(
-        strut(
-          new THREE.Vector3(-5.5, side * 1.55, z),
-          new THREE.Vector3(-4.75, side * (wingRootY + 0.15), 0),
-          0.035,
-          materials.silver,
-        ),
-      );
-    }
   }
 
-  // 机械臂
+  // 机械臂：真实安装位置在小柱段前段靠近节点舱处。
+  // 基座前移到 x=-1.45，与翼轴的距离大于太阳翼扫掠半径，整圈旋转都不会碰上。
   const arm = new RoboticArm(materials);
-  arm.position.set(-2.1, 1.7, 0.35);
+  arm.position.set(-1.45, 1.5, 0.35);
   arm.rotation.y = 0.55;
   group.add(arm);
 
@@ -478,7 +466,7 @@ function buildCore(materials: StationMaterials): {
   // 尾部推进器
   for (const side of [1, -1] as const) {
     const thruster = createThrusterCluster(0.16, materials);
-    thruster.position.set(-13.35, side * 1.25, side * 1.15);
+    thruster.position.set(-13.4, side * 1.5, side * 1.5);
     thruster.rotation.z = Math.PI / 2;
     thruster.rotation.y = side * 0.35;
     group.add(thruster);
@@ -487,7 +475,7 @@ function buildCore(materials: StationMaterials): {
   for (let index = 0; index < 4; index += 1) {
     const angle = (index / 4) * Math.PI * 2 + Math.PI / 4;
     const greeble = roundedBox(0.7, 0.4, 0.25, 0.035, materials.darkMetal);
-    greeble.position.set(-13.2, Math.cos(angle) * 1.6, Math.sin(angle) * 1.6);
+    greeble.position.set(-13.2, Math.cos(angle) * 2.12, Math.sin(angle) * 2.12);
     greeble.quaternion.setFromUnitVectors(
       new THREE.Vector3(0, 0, 1),
       new THREE.Vector3(0, Math.cos(angle), Math.sin(angle)),
@@ -532,18 +520,20 @@ function buildLab(
   adapterCollar.position.x = 1.2;
   group.add(adapterCollar);
 
+  // 工作舱：真实问天、梦天的工作舱约 9m 长、4.2m 直径，
+  // 占整舱 17.9m 的一半左右，不是一根贯穿到舱尾的长筒。
   const hull = createHullModule({
-    length: 14.2,
+    length: 9.0,
     radius: 2.1,
     title: isWentian ? '问天实验舱' : '梦天实验舱',
     subtitle: isWentian ? 'WENTIAN' : 'MENGJIAN',
     materials,
     showPlate: false,
     showFlag: false,
-    ribs: 12,
+    ribs: 8,
     plateX: 0,
   });
-  hull.position.x = 8.3;
+  hull.position.x = 5.7;
   group.add(hull);
 
   // 舱段前后金色多层隔热包覆
@@ -552,42 +542,45 @@ function buildLab(
   group.add(goldWrapA);
 
   const goldWrapB = cylinderX(2.115, 2.115, 0.95, materials.gold, 72);
-  goldWrapB.position.x = 13.9;
+  goldWrapB.position.x = 9.55;
   group.add(goldWrapB);
 
-  // 外端气闸/货物舱段：真实问天、梦天在这里从 4.2m 主舱收窄到 2.8m 直径，
-  // “主舱 → 锥形过渡 → 细气闸筒”的台阶轮廓是这两个舱段最好认的特征。
-  const endCone = cylinderX(1.42, 2.1, 0.75, materials.hull, 64);
-  endCone.position.x = 15.775;
+  // 气闸舱/货物气闸舱：真实问天、梦天在 9m 工作舱之后是一段“外方内圆”的方形舱体，
+  // 侧向约 4.2m、轴向约 3.6m，问天的出舱气闸门、梦天的货物气闸门都开在这里。
+  const airlockBox = roundedBox(3.6, 4.2, 4.2, 0.32, materials.hull);
+  airlockBox.position.x = 12.0;
+  group.add(airlockBox);
+
+  // 方形气闸舱 → 2.8m 直径资源舱的收窄过渡
+  const endCone = cylinderX(1.4, 2.06, 0.6, materials.hull, 64);
+  endCone.position.x = 14.1;
   group.add(endCone);
 
-  const airlock = cylinderX(1.42, 1.42, 1.7, materials.hull, 64);
-  airlock.position.x = 17.0;
-  group.add(airlock);
+  // 资源舱：2.8m 细筒、长 3.5m，太阳翼双自由度对日定向装置装在它的末端
+  const resource = cylinderX(1.4, 1.4, 3.5, materials.hull, 64);
+  resource.position.x = 16.15;
+  group.add(resource);
 
-  const airlockRing = ringX(1.445, 0.05, materials.silver, 64);
-  airlockRing.position.x = 16.16;
-  group.add(airlockRing);
+  const resourceRing = ringX(1.42, 0.05, materials.silver, 64);
+  resourceRing.position.x = 14.45;
+  group.add(resourceRing);
 
-  const endGold = cylinderX(1.45, 1.45, 0.34, materials.gold, 64);
-  endGold.position.x = 17.32;
-  group.add(endGold);
+  const resourceGold = cylinderX(1.43, 1.43, 0.5, materials.gold, 64);
+  resourceGold.position.x = 17.55;
+  group.add(resourceGold);
 
-  const endHatch = createEndHatch(1.05, materials);
-  endHatch.position.x = 17.86;
-  group.add(endHatch);
-
-  addHandrails(group, 2.1, 1.4, 15.2, 2.3, materials, 1.8);
-  addHandrails(group, 2.1, 1.4, 15.2, -2.3, materials, 1.8);
-  addHandrails(group, 1.42, 16.35, 17.45, 2.0, materials, 0.55);
+  addHandrails(group, 2.1, 1.6, 9.8, 2.3, materials, 1.8);
+  addHandrails(group, 2.1, 1.6, 9.8, -2.3, materials, 1.8);
+  addHandrails(group, 1.4, 14.6, 17.2, 2.0, materials, 0.6);
+  addHandrails(group, 1.4, 14.6, 17.2, -2.0, materials, 0.6);
 
   // 实验舱辐射器
   const radiator = createRadiatorPanel(3.6, 1.9, materials);
-  radiator.position.set(8.6, -2.9, 0);
+  radiator.position.set(7.0, -2.9, 0);
   radiator.rotation.z = isWentian ? 0.03 : -0.03;
   group.add(radiator);
 
-  for (const x of [7.2, 10.0]) {
+  for (const x of [5.6, 8.4]) {
     for (const z of [-0.65, 0.65]) {
       group.add(
         strut(
@@ -603,10 +596,10 @@ function buildLab(
   // 实验舱侧面大型辐射器与设备机柜
   const radiatorSide = isWentian ? -1 : 1;
   const sidePanel = new THREE.Mesh(new THREE.BoxGeometry(3.7, 2.0, 0.07), materials.radiator);
-  sidePanel.position.set(8.3, -0.35, radiatorSide * 2.46);
+  sidePanel.position.set(7.0, -0.35, radiatorSide * 2.46);
   group.add(sidePanel);
 
-  for (const x of [6.7, 9.9]) {
+  for (const x of [5.6, 8.4]) {
     for (const y of [-1.0, 0.35]) {
       group.add(
         strut(
@@ -621,11 +614,11 @@ function buildLab(
 
   for (const y of [-1.35, 0.65]) {
     const frame = roundedBox(3.82, 0.08, 0.1, 0.02, materials.silver);
-    frame.position.set(8.3, y, radiatorSide * 2.47);
+    frame.position.set(7.0, y, radiatorSide * 2.47);
     group.add(frame);
   }
 
-  for (const x of [6.38, 10.22]) {
+  for (const x of [5.08, 8.92]) {
     const frame = roundedBox(0.08, 2.08, 0.1, 0.02, materials.silver);
     frame.position.set(x, -0.35, radiatorSide * 2.47);
     group.add(frame);
@@ -633,22 +626,23 @@ function buildLab(
 
   for (let index = 0; index < 3; index += 1) {
     const tube = roundedBox(0.05, 1.9, 0.05, 0.01, materials.gold);
-    tube.position.set(6.8 + index * 1.2, -0.35, radiatorSide * 2.51);
+    tube.position.set(5.5 + index * 1.2, -0.35, radiatorSide * 2.51);
     group.add(tube);
   }
 
   // 金色隔热毯与设备舱门
   for (const flagSide of [1, -1]) {
     const blanket = roundedBox(1.55, 0.85, 0.03, 0.015, materials.gold);
-    blanket.position.set(3.1, 0.55, flagSide * 2.12);
+    blanket.position.set(2.9, 0.55, flagSide * 2.12);
     group.add(blanket);
 
+    // 设备舱门开在方形气闸舱的平面侧壁
     const bayFrame = roundedBox(1.85, 1.25, 0.08, 0.02, materials.silver);
-    bayFrame.position.set(11.6, -0.35, flagSide * 2.1);
+    bayFrame.position.set(11.4, -0.35, flagSide * 2.12);
     group.add(bayFrame);
 
     const bay = roundedBox(1.55, 0.95, 0.18, 0.03, materials.darkMetal);
-    bay.position.set(11.6, -0.35, flagSide * 2.15);
+    bay.position.set(11.4, -0.35, flagSide * 2.17);
     group.add(bay);
   }
 
@@ -660,31 +654,31 @@ function buildLab(
       0.05,
       rackZ === radiatorSide ? materials.gold : materials.silver,
     );
-    rack.position.set(12.4, 0.35, rackZ * 2.14);
+    rack.position.set(13.0, 0.35, rackZ * 2.16);
     group.add(rack);
 
     const rackB = roundedBox(1.0, 0.55, 0.3, 0.04, materials.darkMetal);
-    rackB.position.set(4.2, -0.55, rackZ * 2.15);
+    rackB.position.set(3.9, -0.55, rackZ * 2.15);
     group.add(rackB);
   }
 
   const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 2.2, 20), materials.gold);
   tank.rotation.z = Math.PI / 2;
-  tank.position.set(6.8, -1.0, radiatorSide * 2.25);
+  tank.position.set(6.3, -1.0, radiatorSide * 2.25);
   group.add(tank);
 
-  // 端部姿控推力器（贴在 4.2m 主舱尾端，避开收窄后的气闸段）
+  // 端部姿控推力器（贴在 4.2m 工作舱尾端，避开收窄后的气闸段）
   for (let index = 0; index < 4; index += 1) {
     const angle = (index / 4) * Math.PI * 2 + Math.PI / 4;
     const normal = new THREE.Vector3(0, Math.cos(angle), Math.sin(angle));
     const thruster = createThrusterCluster(0.1, materials);
-    thruster.position.set(15.05, normal.y * 2.02, normal.z * 2.02);
+    thruster.position.set(9.95, normal.y * 2.02, normal.z * 2.02);
     thruster.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), normal);
     group.add(thruster);
   }
 
   // 舱外设备与载荷
-  for (let index = 0; index < 6; index += 1) {
+  for (let index = 0; index < 3; index += 1) {
     const payload = roundedBox(
       0.55 + (index % 2) * 0.22,
       0.3,
@@ -692,12 +686,12 @@ function buildLab(
       0.03,
       index % 2 === 0 ? materials.gold : materials.silver,
     );
-    payload.position.set(3.6 + index * 1.7, 2.14, 0.85);
+    payload.position.set(3.4 + index * 1.7, 2.14, 0.85);
     group.add(payload);
   }
 
   const labDish = createAntennaDish(0.42, materials);
-  labDish.position.set(13.2, 2.2, -1.15);
+  labDish.position.set(12.7, 2.12, -1.55);
   group.add(labDish);
 
   const labDishB = createAntennaDish(0.3, materials);
@@ -709,7 +703,7 @@ function buildLab(
     addFlag(
       group,
       0.62,
-      new THREE.Vector3(9.6, 0.25, flagSide * 2.115),
+      new THREE.Vector3(9.0, 0.25, flagSide * 2.115),
       flagSide === 1 ? 0 : Math.PI,
       materials,
     );
@@ -719,40 +713,41 @@ function buildLab(
     // 问天实验舱的小型机械臂
     const smallArm = new RoboticArm(materials);
     smallArm.scale.setScalar(0.5);
-    smallArm.position.set(9.2, 2.1, 0.2);
+    smallArm.position.set(9.2, 2.06, 0.3);
     smallArm.rotation.y = 0.8;
     group.add(smallArm);
 
-    // 端部设备与出舱气闸门：真实问天的气闸舱顶部开有一扇朝上的出舱门
-    const airlockBox = roundedBox(0.9, 0.5, 0.6, 0.04, materials.gold);
-    airlockBox.position.set(14.95, 2.16, 0.35);
-    group.add(airlockBox);
+    // 问天的出舱气闸门开在方形气闸舱顶部
+    const hatchEquipment = roundedBox(0.9, 0.5, 0.6, 0.04, materials.gold);
+    hatchEquipment.position.set(11.1, 2.14, 1.1);
+    group.add(hatchEquipment);
 
     const evaHatch = new THREE.Mesh(new THREE.CircleGeometry(0.6, 32), materials.darkMetal);
     evaHatch.rotation.x = -Math.PI / 2;
-    evaHatch.position.set(16.95, 1.44, 0);
+    evaHatch.position.set(12.4, 2.12, 0);
     group.add(evaHatch);
 
     const evaRim = new THREE.Mesh(new THREE.TorusGeometry(0.64, 0.05, 10, 36), materials.silver);
     evaRim.rotation.x = Math.PI / 2;
-    evaRim.position.set(16.95, 1.43, 0);
+    evaRim.position.set(12.4, 2.11, 0);
     group.add(evaRim);
   } else {
-    // 梦天实验舱货物气闸舱门：位于收窄后的细气闸段顶部，是它最显著的识别特征
+    // 梦天实验舱货物气闸舱门：方形货物气闸舱顶部的大口盖
     const cargoFrame = roundedBox(1.62, 0.42, 2.0, 0.03, materials.silver);
-    cargoFrame.position.set(16.9, 1.26, 0.1);
+    cargoFrame.position.set(12.0, 2.12, 0.1);
     group.add(cargoFrame);
 
     const cargoDoor = roundedBox(1.36, 0.3, 1.72, 0.03, materials.darkMetal);
-    cargoDoor.position.set(16.9, 1.44, 0.1);
+    cargoDoor.position.set(12.0, 2.3, 0.1);
     group.add(cargoDoor);
 
+    // 舱外载荷平台：立在 9m 工作舱顶部
     const payloadPlatform = roundedBox(3.0, 0.1, 2.3, 0.03, materials.whiteStructure);
-    payloadPlatform.position.set(12.8, 2.8, 0);
+    payloadPlatform.position.set(8.7, 2.8, 0);
     group.add(payloadPlatform);
 
     // 载荷平台支撑立柱，让平台落在主舱顶面而不是悬空
-    for (const x of [11.6, 13.9]) {
+    for (const x of [7.5, 9.9]) {
       for (const z of [-0.75, 0.75]) {
         group.add(
           strut(
@@ -767,59 +762,35 @@ function buildLab(
 
     for (let index = 0; index < 3; index += 1) {
       const payload = roundedBox(0.6, 0.55, 0.45, 0.04, materials.gold);
-      payload.position.set(11.9 + index * 0.85, 3.12, 0.35);
+      payload.position.set(7.8 + index * 0.85, 3.12, 0.35);
       group.add(payload);
     }
   }
 
-  // 外伸桁架与 27m 双翼
-  const tripodBase = 17.9;
-  for (const angle of [Math.PI / 2, (Math.PI * 7) / 6, (Math.PI * 11) / 6]) {
-    group.add(
-      strut(
-        new THREE.Vector3(tripodBase, Math.cos(angle) * 1.46, Math.sin(angle) * 1.46),
-        new THREE.Vector3(19.2, Math.cos(angle) * 0.28, Math.sin(angle) * 0.28),
-        0.04,
-        materials.silver,
-      ),
-    );
-  }
+  // 资源舱末端舱门与双自由度对日定向装置
+  const resourceHatch = createEndHatch(0.95, materials);
+  resourceHatch.position.x = 17.9;
+  group.add(resourceHatch);
 
-  const boom = createLatticeBeam(6.1, 0.64, 6, materials.whiteStructure, 0.055);
-  boom.position.x = tripodBase;
-  group.add(boom);
+  const driveMast = cylinderX(0.62, 0.62, 1.5, materials.gold, 40);
+  driveMast.position.x = 18.65;
+  group.add(driveMast);
 
-  const boomCore = cylinderX(0.16, 0.16, 6.0, materials.whiteStructure, 16);
-  boomCore.position.x = tripodBase + 3.05;
-  group.add(boomCore);
+  const driveRing = ringX(0.66, 0.05, materials.silver, 40);
+  driveRing.position.x = 17.95;
+  group.add(driveRing);
 
-  const boomCollar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.44, 0.44, 0.4, 24),
-    materials.gold,
-  );
-  boomCollar.geometry.rotateZ(-Math.PI / 2);
-  boomCollar.position.x = 18.15;
-  group.add(boomCollar);
-
-  const boomEquipment = roundedBox(0.5, 0.34, 0.4, 0.04, materials.darkMetal);
-  boomEquipment.position.set(20.9, 0.45, 0.2);
-  group.add(boomEquipment);
-
-  const arrayAdapter = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.36, 0.44, 0.55, 24),
-    materials.silver,
-  );
-  arrayAdapter.geometry.rotateZ(-Math.PI / 2);
-  arrayAdapter.position.x = 23.82;
-  group.add(arrayAdapter);
-
-  const wingPair = new LargeSolarWingPair(27, 6.6, materials, isWentian);
-  wingPair.position.x = 24.0;
-  wingPair.rotation.y = -0.62;
-  // flipFaces 的翼面法线朝 -Z，对日跟踪时取反
-  wingPair.userData.wingSign = isWentian ? -1 : 1;
+  // 27m 级双翼：沿 T 字横轴展开、与核心舱轴向平行，对日定向装置装在资源舱末端
+  const wingPair = new LargeSolarWingPair(27, 4.65, materials, isWentian);
+  wingPair.position.x = 20.2;
+  wingPair.rotation.x = -Math.PI / 2;
   group.add(wingPair);
-  wings.push(wingPair);
+
+  for (const wing of wingPair.wings) {
+    // flipFaces 的翼面法线朝 -Z，对日跟踪时取反
+    wing.userData.wingSign = isWentian ? -1 : 1;
+    wings.push(wing);
+  }
 
   return { group, wings };
 }
@@ -858,7 +829,7 @@ export class Station {
 
     const tianzhou = createTianzhou(materials);
     tianzhou.rotation.y = Math.PI;
-    tianzhou.position.x = -14.45;
+    tianzhou.position.x = -14.57;
     this.root.add(tianzhou);
     this.tianzhou = tianzhou;
 
@@ -878,7 +849,7 @@ export class Station {
         title: '天和核心舱',
         en: 'TIANHE CORE MODULE',
         meta: '核心舱 · 2021',
-        anchor: new THREE.Vector3(-8.1, 2.2, 0),
+        anchor: new THREE.Vector3(-8.6, 2.2, 0),
         focusDistance: 42,
         viewFrom: new THREE.Vector3(0.52, 0.78, 0.35),
         info: {
@@ -990,9 +961,9 @@ export class Station {
         title: '柔性太阳翼',
         en: 'FLEXIBLE SOLAR ARRAY',
         meta: '能源系统 · 27 m',
-        anchor: new THREE.Vector3(0.6, 15.0, 25.2),
-        focusDistance: 95,
-        viewFrom: new THREE.Vector3(0.12, 0.14, 1),
+        anchor: new THREE.Vector3(12.5, 1.2, 21.4),
+        focusDistance: 85,
+        viewFrom: new THREE.Vector3(0.3, 0.5, 0.8),
         info: {
           title: '大型柔性太阳翼',
           en: 'FLEXIBLE SOLAR ARRAY',
@@ -1037,7 +1008,7 @@ export class Station {
     if (vehicle === 'shenzhou') {
       this.shenzhou.position.x = 2.58 + separation;
     } else {
-      this.tianzhou.position.x = -14.45 - separation;
+      this.tianzhou.position.x = -14.57 - separation;
     }
   }
 

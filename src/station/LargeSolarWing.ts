@@ -17,8 +17,9 @@ export function createLargeWing(
   const group = new THREE.Group();
   const gap = 0.55;
   const halfWidth = (width - gap) / 2;
-  const rootOffset = 1.15;
-  const blanketLength = length - rootOffset - 0.45;
+  // 真实柔性翼的电池毯几乎从根部铰链就开始展开，根部机构只占很短一段。
+  const rootOffset = 0.35;
+  const blanketLength = length - rootOffset - 0.25;
   const xOffset = halfWidth / 2 + gap / 2;
   const centerY = direction * (rootOffset + blanketLength / 2);
 
