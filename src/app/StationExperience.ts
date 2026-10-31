@@ -10,6 +10,12 @@ import { Hud } from '../ui/Hud';
 const OVERVIEW_POSITION = new THREE.Vector3(80, 41, 72);
 // 注视点略低于构型几何中心：把模型整体抬到画面上半部，避开底部舱段索引栏
 const OVERVIEW_TARGET = new THREE.Vector3(-2, -7, 0);
+// 注视点允许滑动的范围（略大于构型包围盒）：滚轮朝光标缩放、拖动平移时，
+// 旋转中心始终贴着模型，不会被甩到空白区域之外
+const TARGET_MIN = new THREE.Vector3(-34, -30, -30);
+const TARGET_MAX = new THREE.Vector3(20, 30, 30);
+// 注视点越界时的回推量（每帧复用，避免动画循环里反复分配）
+const TARGET_SHIFT = new THREE.Vector3();
 
 interface CameraTween {
   active: boolean;
@@ -95,8 +101,14 @@ export class StationExperience {
     this.controls.dampingFactor = 0.055;
     this.controls.rotateSpeed = 0.58;
     this.controls.zoomSpeed = 0.72;
-    this.controls.enablePan = false;
-    this.controls.minDistance = 14;
+    // 滚轮朝光标方向缩放：缩放后注视点会被重新放回镜头正前方，
+    // 放大时绕的是光标下的舱段，而不是悬在构型下方的构图点，
+    // 否则放大后舱段会被顶到画面上方、旋转也找不回来。
+    this.controls.zoomToCursor = true;
+    // 放大后允许右键 / 双指平移，任何一段结构都能拖回画面中央
+    this.controls.enablePan = true;
+    this.controls.panSpeed = 0.72;
+    this.controls.minDistance = 16;
     this.controls.maxDistance = 210;
     this.controls.minPolarAngle = 0.12;
     this.controls.maxPolarAngle = Math.PI - 0.12;
@@ -324,6 +336,15 @@ export class StationExperience {
       this.camera.lookAt(this.controls.target);
     } else {
       this.controls.update(delta);
+      // 注视点吸附在构型范围内：朝空白天空缩放或大范围平移时，
+      // 旋转中心不会被甩到模型之外，避免“怎么转都看不到空间站”。
+      // 相机跟着同步平移，保证视线方向不变、平移在边界处干净地停住。
+      TARGET_SHIFT.copy(this.controls.target).clamp(TARGET_MIN, TARGET_MAX);
+      TARGET_SHIFT.sub(this.controls.target);
+      if (TARGET_SHIFT.lengthSq() > 0) {
+        this.controls.target.add(TARGET_SHIFT);
+        this.camera.position.add(TARGET_SHIFT);
+      }
     }
 
     this.hud.updateLabels(this.camera);
