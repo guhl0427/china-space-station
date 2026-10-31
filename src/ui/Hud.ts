@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import type { OrbitTelemetry } from '../orbit/OrbitSimulation';
 import type { Hotspot, Station } from '../station/Station';
 
 export interface HudCallbacks {
   onAutoRotate: (enabled: boolean) => void;
   onResetView: () => void;
   onFocus: (id: string) => void;
+  onCycleWarp: () => void;
+  onStartDocking: () => void;
 }
 
 function requireElement<T extends Element>(selector: string): T {
@@ -40,6 +43,15 @@ export class Hud {
   private readonly tickerClock = requireElement<HTMLElement>('#ticker-clock');
   private readonly indexList = requireElement<HTMLElement>('#index-list');
   private readonly orbitButton = requireElement<HTMLButtonElement>('[data-action="orbit"]');
+  private readonly warpButton = requireElement<HTMLButtonElement>('[data-action="warp"]');
+  private readonly orbitDot = requireElement<SVGCircleElement>('#orbit-station-dot');
+  private readonly orbitSubpoint = requireElement<HTMLElement>('#orbit-subpoint');
+  private readonly orbitLight = requireElement<HTMLElement>('#orbit-light');
+  private readonly mission = requireElement<HTMLElement>('#mission');
+  private readonly missionVehicle = requireElement<HTMLElement>('#mission-vehicle');
+  private readonly missionStage = requireElement<HTMLElement>('#mission-stage');
+  private readonly missionDistance = requireElement<HTMLElement>('#mission-distance');
+  private readonly missionProgress = requireElement<HTMLElement>('#mission-progress');
   private readonly controls = requireElement<HTMLElement>('.controls');
 
   private readonly buttons = new Map<string, HTMLButtonElement>();
@@ -54,6 +66,8 @@ export class Hud {
   private station: Station | undefined;
   private labelsVisible = true;
   private activeId: string | undefined;
+  private dockingMode = false;
+  private lastOrbitReadout = 0;
 
   constructor(private readonly callbacks: HudCallbacks) {
     requireElement<HTMLButtonElement>('#module-close').addEventListener('click', () => {
@@ -78,6 +92,10 @@ export class Hud {
         button.setAttribute('aria-pressed', String(this.labelsVisible));
         this.labelsLayer.classList.toggle('is-off', !this.labelsVisible);
         this.labelLines.classList.toggle('is-off', !this.labelsVisible);
+      } else if (action === 'warp') {
+        this.callbacks.onCycleWarp();
+      } else if (action === 'dock') {
+        this.callbacks.onStartDocking();
       } else if (action === 'reset') {
         this.clearSelection();
         this.callbacks.onResetView();
@@ -88,7 +106,6 @@ export class Hud {
     this.updateClock();
     window.setInterval(() => this.updateMissionDays(), 60_000);
     window.setInterval(() => this.updateClock(), 1_000);
-    window.setInterval(() => this.updateTelemetry(), 2_400);
   }
 
   bindStation(station: Station): void {
@@ -153,6 +170,87 @@ export class Hud {
     this.orbitButton.setAttribute('aria-pressed', String(enabled));
   }
 
+  /** 更新时间倍速按钮的文案与激活态。 */
+  setWarp(warp: number): void {
+    this.warpButton.textContent = `时间 ×${warp}`;
+    this.warpButton.classList.toggle('is-active', warp > 1);
+    this.warpButton.setAttribute('aria-pressed', String(warp > 1));
+  }
+
+  /** 每帧同步轨道遥测；文字读数按 0.4 s 节流，小图上的站体位置逐帧平滑。 */
+  setOrbit(telemetry: OrbitTelemetry): void {
+    const angle = telemetry.phase * Math.PI * 2;
+    this.orbitDot.setAttribute('cx', (28 + Math.cos(angle) * 27).toFixed(2));
+    this.orbitDot.setAttribute('cy', (28 + Math.sin(angle) * 27).toFixed(2));
+
+    const now = performance.now();
+    if (now - this.lastOrbitReadout < 400) {
+      return;
+    }
+    this.lastOrbitReadout = now;
+
+    const altitude = telemetry.altitude.toFixed(1);
+    const velocity = telemetry.velocity.toFixed(2);
+    this.altitude.textContent = altitude;
+    this.velocity.textContent = velocity;
+    this.tickerAltitude.textContent = altitude;
+    this.tickerVelocity.textContent = velocity;
+
+    const latitudeMark = telemetry.latitude >= 0 ? 'N' : 'S';
+    const longitudeMark = telemetry.longitude >= 0 ? 'E' : 'W';
+    this.orbitSubpoint.textContent = `${Math.abs(telemetry.latitude).toFixed(1)}°${latitudeMark} ${Math.abs(
+      telemetry.longitude,
+    ).toFixed(1)}°${longitudeMark}`;
+
+    const sunlit = telemetry.sunlight > 0.5;
+    this.orbitLight.textContent = sunlit ? '日照' : '地影';
+    this.orbitLight.classList.toggle('is-eclipse', !sunlit);
+  }
+
+  /** 对接任务面板：开始、逐阶段刷新、结束。 */
+  beginMission(vehicle: string): void {
+    this.missionVehicle.textContent = vehicle;
+    this.missionStage.textContent = '分离撤离';
+    this.missionDistance.textContent = '0.0 m';
+    this.missionProgress.style.width = '0%';
+    this.mission.classList.add('is-open');
+    this.mission.setAttribute('aria-hidden', 'false');
+    this.setDockingMode(true);
+  }
+
+  updateMission(stage: string, distance: number, progress: number): void {
+    this.missionStage.textContent = stage;
+    this.missionDistance.textContent = `${distance.toFixed(1)} m`;
+    this.missionProgress.style.width = `${Math.round(progress * 100)}%`;
+  }
+
+  endMission(): void {
+    this.mission.classList.remove('is-open');
+    this.mission.setAttribute('aria-hidden', 'true');
+    this.setDockingMode(false);
+  }
+
+  dismissCard(): void {
+    this.clearSelection();
+  }
+
+  /** 对接演示期间隐藏舱段标注，避免引线指向已经离开端口的飞船。 */
+  private setDockingMode(active: boolean): void {
+    this.dockingMode = active;
+    if (!active) {
+      return;
+    }
+    for (const button of this.buttons.values()) {
+      button.classList.remove('is-visible');
+    }
+    for (const line of this.lines.values()) {
+      line.style.display = 'none';
+    }
+    for (const anchor of this.anchors.values()) {
+      anchor.style.display = 'none';
+    }
+  }
+
   setLoadingProgress(progress: number): void {
     const percent = Math.round(THREE.MathUtils.clamp(progress, 0, 1) * 100);
     this.loaderBar.style.width = `${percent}%`;
@@ -189,6 +287,10 @@ export class Hud {
   }
 
   updateLabels(camera: THREE.PerspectiveCamera): void {
+    if (this.dockingMode) {
+      return;
+    }
+
     const station = this.station;
     if (!station) {
       return;
@@ -399,15 +501,5 @@ export class Hud {
     const clock = `${pad2(now.getUTCHours())}:${pad2(now.getUTCMinutes())}:${pad2(now.getUTCSeconds())}`;
     this.utcClock.textContent = clock;
     this.tickerClock.textContent = clock;
-  }
-
-  private updateTelemetry(): void {
-    const drift = Math.sin(Date.now() / 42_000);
-    const altitude = (389.2 + drift * 0.28).toFixed(1);
-    const velocity = (7.68 + Math.cos(Date.now() / 55_000) * 0.012).toFixed(2);
-    this.altitude.textContent = altitude;
-    this.velocity.textContent = velocity;
-    this.tickerAltitude.textContent = altitude;
-    this.tickerVelocity.textContent = velocity;
   }
 }

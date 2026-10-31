@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { OrbitSimulation } from '../orbit/OrbitSimulation';
 import { SpaceEnvironment } from '../scene/Environment';
 import { PostPipeline } from '../scene/PostPipeline';
 import { createStationMaterials } from '../scene/materials';
@@ -29,6 +30,13 @@ interface CameraTween {
   onComplete: (() => void) | undefined;
 }
 
+interface DockingState {
+  vehicle: 'shenzhou' | 'tianzhou';
+  elapsed: number;
+  /** 镜头导演是否仍在自动跟拍，用户拖拽后交给自由视角。 */
+  director: boolean;
+}
+
 const easeInOutCubic = (value: number): number =>
   value < 0.5 ? 4 * value * value * value : 1 - Math.pow(-2 * value + 2, 3) / 2;
 
@@ -47,6 +55,15 @@ export class StationExperience {
   private readonly controls: OrbitControls;
   private readonly timer = new THREE.Timer();
   private readonly manager = new THREE.LoadingManager();
+  private readonly orbit = new OrbitSimulation();
+  private readonly warpSteps = [1, 60, 600];
+  // 默认按真实时间运行：初始布光与原设计一致，观众不会一进来就撞进地影；
+  // 需要看轨道演化时点“时间”按钮切到 60× / 600×。
+  private warpIndex = 0;
+  private readonly directorPosition = new THREE.Vector3();
+  private readonly directorTarget = new THREE.Vector3();
+  private docking: DockingState | undefined;
+  private dockSequence = 0;
   private readonly hud: Hud;
   private station: Station | undefined;
   private environment: SpaceEnvironment | undefined;
@@ -136,12 +153,22 @@ export class StationExperience {
         }
       },
       onResetView: () => {
+        if (this.docking) {
+          this.docking.director = false;
+        }
         this.focusOverview(1.7);
       },
       onFocus: (id) => {
         this.focusHotspot(id);
       },
+      onCycleWarp: () => {
+        this.cycleWarp();
+      },
+      onStartDocking: () => {
+        this.startDocking();
+      },
     });
+    this.hud.setWarp(this.warpSteps[this.warpIndex]!);
     this.reportProgress(0.04);
 
     if (this.reducedMotion) {
@@ -306,6 +333,10 @@ export class StationExperience {
   }
 
   private readonly handleUserInterrupt = (): void => {
+    // 对接演示期间用户一拖拽就交还自由视角，飞船继续按流程靠泊
+    if (this.docking?.director) {
+      this.docking.director = false;
+    }
     if (!this.tween.active) {
       return;
     }
@@ -322,8 +353,16 @@ export class StationExperience {
     const delta = Math.min(frameDelta, 0.05);
     this.elapsed += delta;
 
-    this.station?.update(this.elapsed);
-    this.environment?.update(this.elapsed);
+    this.orbit.advance(frameDelta, this.warpSteps[this.warpIndex]!);
+    this.station?.update(this.elapsed, delta, this.orbit.sunScene);
+    this.environment?.update(
+      this.elapsed,
+      this.orbit.sunScene,
+      this.orbit.sunRadiance,
+      this.orbit.groundRotation,
+    );
+    this.hud.setOrbit(this.orbit.telemetry);
+    this.updateDocking(delta);
 
     if (this.loaded && !this.introPlayed) {
       this.introPlayed = true;
@@ -331,7 +370,10 @@ export class StationExperience {
       this.playIntro();
     }
 
-    if (this.tween.active) {
+    if (this.docking?.director) {
+      this.updateDirector(delta);
+      this.camera.lookAt(this.controls.target);
+    } else if (this.tween.active) {
       this.updateTween(frameDelta);
       this.camera.lookAt(this.controls.target);
     } else {
@@ -339,11 +381,14 @@ export class StationExperience {
       // 注视点吸附在构型范围内：朝空白天空缩放或大范围平移时，
       // 旋转中心不会被甩到模型之外，避免“怎么转都看不到空间站”。
       // 相机跟着同步平移，保证视线方向不变、平移在边界处干净地停住。
-      TARGET_SHIFT.copy(this.controls.target).clamp(TARGET_MIN, TARGET_MAX);
-      TARGET_SHIFT.sub(this.controls.target);
-      if (TARGET_SHIFT.lengthSq() > 0) {
-        this.controls.target.add(TARGET_SHIFT);
-        this.camera.position.add(TARGET_SHIFT);
+      // 对接演示期间注视点可以跟着飞船跑到上百米外，此时不做吸附。
+      if (this.docking === undefined) {
+        TARGET_SHIFT.copy(this.controls.target).clamp(TARGET_MIN, TARGET_MAX);
+        TARGET_SHIFT.sub(this.controls.target);
+        if (TARGET_SHIFT.lengthSq() > 0) {
+          this.controls.target.add(TARGET_SHIFT);
+          this.camera.position.add(TARGET_SHIFT);
+        }
       }
     }
 
@@ -439,6 +484,116 @@ export class StationExperience {
       this.controls.enabled = true;
       this.controls.autoRotate = this.autoRotateEnabled;
     });
+  }
+
+  private cycleWarp(): void {
+    this.warpIndex = (this.warpIndex + 1) % this.warpSteps.length;
+    this.hud.setWarp(this.warpSteps[this.warpIndex]!);
+  }
+
+  /**
+   * 对接演示：神舟与天舟交替出场，各自从靠泊状态撤离到 120 m，
+   * 再沿对接轴重新接近并完成锁紧。演示时序经过压缩，距离按 1 单位 ≈ 1 m 显示。
+   */
+  private startDocking(): void {
+    const station = this.station;
+    if (!station || this.docking) {
+      return;
+    }
+
+    const vehicle: 'shenzhou' | 'tianzhou' = this.dockSequence % 2 === 0 ? 'shenzhou' : 'tianzhou';
+    this.dockSequence += 1;
+
+    this.tween.active = false;
+    this.controls.enabled = true;
+    this.controls.autoRotate = false;
+    this.focusedId = undefined;
+    this.hud.dismissCard();
+    this.hud.beginMission(vehicle === 'shenzhou' ? '神舟载人飞船' : '天舟货运飞船');
+    station.setShipSeparation(vehicle, 0);
+
+    this.docking = { vehicle, elapsed: 0, director: true };
+  }
+
+  private updateDocking(delta: number): void {
+    const state = this.docking;
+    const station = this.station;
+    if (!state || !station) {
+      return;
+    }
+
+    state.elapsed += delta;
+    const t = state.elapsed;
+    let separation = 0;
+    let stage = '分离撤离';
+
+    if (t < 4) {
+      separation = easeInOutCubic(t / 4) * 120;
+    } else if (t < 6) {
+      separation = 120;
+      stage = '远距离导引';
+    } else if (t < 15) {
+      separation = 120 - 90 * easeInOutCubic((t - 6) / 9);
+      stage = '远距离接近';
+    } else if (t < 18) {
+      separation = 30;
+      stage = '停泊点 · 30 m';
+    } else if (t < 25) {
+      separation = 30 * (1 - easeInOutCubic((t - 18) / 7));
+      stage = '最终逼近';
+    } else if (t < 26.5) {
+      stage = '接触捕获';
+    } else if (t < 28) {
+      stage = '锁紧完成';
+    } else {
+      stage = '对接完成';
+    }
+
+    station.setShipSeparation(state.vehicle, separation);
+    this.hud.updateMission(stage, separation, Math.min(t / 28, 1));
+
+    if (t >= 28) {
+      const hadDirector = state.director;
+      this.docking = undefined;
+      this.hud.endMission();
+      this.controls.autoRotate = this.autoRotateEnabled;
+      if (hadDirector) {
+        this.focusOverview(1.8);
+      } else if (this.controls.target.length() > 60) {
+        // 用户中途接管镜头且仍停在远处的跟拍位置时，平滑回到全景，
+        // 避免任务结束后注视点还在百米外、旋转中心对着空处。
+        this.focusOverview(1.8);
+      }
+    }
+  }
+
+  private updateDirector(delta: number): void {
+    const state = this.docking;
+    const station = this.station;
+    if (!state || !station) {
+      return;
+    }
+
+    const ship = state.vehicle === 'shenzhou' ? station.shenzhou : station.tianzhou;
+    const outward = state.vehicle === 'shenzhou' ? 1 : -1;
+    const baseX = state.vehicle === 'shenzhou' ? 2.58 : -14.45;
+    const separation = Math.abs(ship.position.x - baseX);
+
+    if (separation > 24) {
+      // 从侧后方跟拍飞船：能看到船体轮廓，空间站留在背景里，
+      // 相机放在太阳翼平面之外，避免大翼面糊住半个画面。
+      // 注视点压低一点，让船体落在任务面板上方。
+      this.directorPosition.set(ship.position.x + outward * 6, 12, 32);
+      this.directorTarget.set(ship.position.x, -2, 0);
+    } else {
+      // 最后 24 m 切到侧后方的对接特写：同时看到端口、飞船头部与节点舱
+      this.directorPosition.set(baseX + outward * 20, 10, 30);
+      this.directorTarget.set(baseX + outward * 4, -3, 0);
+    }
+
+    const smoothing = 1 - Math.exp(-2.8 * Math.min(delta, 0.1));
+    this.camera.position.lerp(this.directorPosition, smoothing);
+    this.controls.target.lerp(this.directorTarget, smoothing);
   }
 
   private startTween(

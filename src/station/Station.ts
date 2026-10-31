@@ -419,7 +419,6 @@ function buildCore(materials: StationMaterials): {
     const wing = createLargeWing(12.6, 5.8, materials, side);
     wing.position.set(-4.75, side * 1.65, 0);
     wing.rotation.y = 0.75;
-    wing.userData.baseRotation = wing.rotation.y;
     group.add(wing);
     wings.push(wing);
 
@@ -813,7 +812,8 @@ function buildLab(
   const wingPair = new LargeSolarWingPair(27, 6.6, materials, isWentian);
   wingPair.position.x = 24.0;
   wingPair.rotation.y = -0.62;
-  wingPair.userData.baseRotation = wingPair.rotation.y;
+  // flipFaces 的翼面法线朝 -Z，对日跟踪时取反
+  wingPair.userData.wingSign = isWentian ? -1 : 1;
   group.add(wingPair);
   wings.push(wingPair);
 
@@ -822,30 +822,41 @@ function buildLab(
 
 export class Station {
   readonly root = new THREE.Group();
+  readonly shenzhou: THREE.Group;
+  readonly tianzhou: THREE.Group;
   readonly hotspots: Hotspot[];
-  private readonly animatedWings: THREE.Object3D[] = [];
+  private readonly animatedWings: Array<{ object: THREE.Object3D; sign: number }> = [];
   private readonly arm: RoboticArm;
+  private readonly sunLocal = new THREE.Vector3();
+  private readonly parentQuaternion = new THREE.Quaternion();
+  private wingTrackingInitialized = false;
 
   constructor(materials: StationMaterials) {
     const core = buildCore(materials);
     this.root.add(core.group);
     this.arm = core.arm;
-    this.animatedWings.push(...core.wings);
+    for (const wing of core.wings) {
+      this.animatedWings.push({ object: wing, sign: 1 });
+    }
 
     for (const side of [1, -1] as const) {
       const lab = buildLab(materials, side);
       this.root.add(lab.group);
-      this.animatedWings.push(...lab.wings);
+      for (const wing of lab.wings) {
+        this.animatedWings.push({ object: wing, sign: Number(wing.userData.wingSign ?? 1) });
+      }
     }
 
     const shenzhou = createShenzhou(materials);
     shenzhou.position.x = 2.58;
     this.root.add(shenzhou);
+    this.shenzhou = shenzhou;
 
     const tianzhou = createTianzhou(materials);
     tianzhou.rotation.y = Math.PI;
     tianzhou.position.x = -14.45;
     this.root.add(tianzhou);
+    this.tianzhou = tianzhou;
 
     this.root.traverse((child) => {
       if (child instanceof THREE.Mesh) {
@@ -1017,16 +1028,45 @@ export class Station {
     ];
   }
 
-  update(elapsed: number): void {
+  /** 沿对接轴调整飞船与端口的间距；1 个场景单位约等于 1 米。 */
+  setShipSeparation(vehicle: 'shenzhou' | 'tianzhou', separation: number): void {
+    if (vehicle === 'shenzhou') {
+      this.shenzhou.position.x = 2.58 + separation;
+    } else {
+      this.tianzhou.position.x = -14.45 - separation;
+    }
+  }
+
+  /**
+   * 太阳翼单轴对日跟踪：翼面绕展开方向（局部 Y）转动，使电池面法线尽量朝向太阳。
+   * 首次解算直接吸附到目标角，之后按约 7°/s 的驱动速率缓慢跟随。
+   */
+  update(elapsed: number, delta: number, sunDirection: THREE.Vector3): void {
     this.arm.update(elapsed);
 
-    for (let index = 0; index < this.animatedWings.length; index += 1) {
-      const wing = this.animatedWings[index];
-      if (!wing) {
+    for (const entry of this.animatedWings) {
+      const { object, sign } = entry;
+      const parent = object.parent;
+      if (!parent) {
         continue;
       }
-      const base = Number(wing.userData.baseRotation ?? wing.rotation.y);
-      wing.rotation.y = base + Math.sin(elapsed * 0.05 + index * 1.4) * 0.008;
+
+      parent.getWorldQuaternion(this.parentQuaternion).invert();
+      this.sunLocal.copy(sunDirection).applyQuaternion(this.parentQuaternion);
+      const target = Math.atan2(sign * this.sunLocal.x, sign * this.sunLocal.z);
+
+      if (!this.wingTrackingInitialized) {
+        object.rotation.y = target;
+        continue;
+      }
+
+      let difference = target - object.rotation.y;
+      difference =
+        ((((difference + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
+      const maxStep = 0.12 * Math.min(delta, 0.1);
+      object.rotation.y += THREE.MathUtils.clamp(difference, -maxStep, maxStep);
     }
+
+    this.wingTrackingInitialized = true;
   }
 }

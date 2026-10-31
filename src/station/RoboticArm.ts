@@ -50,6 +50,7 @@ function createJoint(radius: number, materials: StationMaterials): THREE.Group {
 
 /** 空间站机械臂，7 自由度构型，默认呈巡检姿态。 */
 export class RoboticArm extends THREE.Group {
+  private readonly yaw: THREE.Group;
   private readonly shoulder: THREE.Group;
   private readonly elbow: THREE.Group;
   private readonly wrist: THREE.Group;
@@ -74,6 +75,7 @@ export class RoboticArm extends THREE.Group {
     yaw.position.y = 0.46;
     yaw.rotation.y = -0.55;
     this.add(yaw);
+    this.yaw = yaw;
 
     const shoulder = new THREE.Group();
     shoulder.rotation.z = -0.95;
@@ -139,9 +141,16 @@ export class RoboticArm extends THREE.Group {
     endEffector.add(camera);
   }
 
+  /**
+   * 巡检作业演示：基座缓慢回转、肩肘腕依次微调，
+   * 让机械臂在待机状态下也有可读的大范围动作，而不是纯静态摆放。
+   */
   update(elapsed: number): void {
-    this.shoulder.rotation.z = -0.95 + Math.sin(elapsed * 0.11) * 0.018;
-    this.elbow.rotation.z = -0.5 + Math.sin(elapsed * 0.09 + 1.4) * 0.016;
-    this.wrist.rotation.z = 0.34 + Math.sin(elapsed * 0.13 + 2.2) * 0.02;
+    const t = elapsed;
+    this.yaw.rotation.y = -0.55 + Math.sin(t * 0.035) * 0.28;
+    this.shoulder.rotation.z = -0.95 + Math.sin(t * 0.045 + 1.1) * 0.16;
+    this.elbow.rotation.z = -0.5 + Math.sin(t * 0.05 + 2.3) * 0.22;
+    this.wrist.rotation.z = 0.34 + Math.sin(t * 0.06 + 3.4) * 0.2;
+    this.wrist.rotation.x = 0.18 + Math.sin(t * 0.05 + 0.7) * 0.12;
   }
 }

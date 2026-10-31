@@ -108,6 +108,7 @@ const ATMOSPHERE_FRAGMENT = /* glsl */ `
 `;
 
 export class SpaceEnvironment {
+  /** 世界坐标下的太阳方向，由轨道解算逐帧驱动。 */
   readonly sunDirection = new THREE.Vector3(0.34, 0.58, 0.74).normalize();
   readonly sunLight: THREE.DirectionalLight;
 
@@ -115,6 +116,12 @@ export class SpaceEnvironment {
   private readonly earthSpinner = new THREE.Group();
   private readonly earthMaterial: THREE.ShaderMaterial;
   private readonly atmosphereMaterial: THREE.ShaderMaterial;
+  private readonly sunSprite: THREE.Sprite;
+  private readonly earthshine: THREE.DirectionalLight;
+  private readonly rimLight: THREE.DirectionalLight;
+  private readonly panelFill: THREE.DirectionalLight;
+  private readonly hemisphere: THREE.HemisphereLight;
+  private readonly baseDirection = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer, manager: THREE.LoadingManager) {
     scene.background = new THREE.Color(0x010308);
@@ -195,22 +202,22 @@ export class SpaceEnvironment {
     scene.add(this.sunLight.target);
 
     // 地球反照形成的冷色补光：只保留很弱的一层，保证阴影侧仍有结构
-    const earthshine = new THREE.DirectionalLight(0x8db4d6, 0.32);
-    earthshine.position.set(-this.sunDirection.x * 60, -70, -this.sunDirection.z * 60);
-    scene.add(earthshine);
+    this.earthshine = new THREE.DirectionalLight(0x8db4d6, 0.32);
+    this.earthshine.position.set(-this.sunDirection.x * 60, -70, -this.sunDirection.z * 60);
+    scene.add(this.earthshine);
 
     // 逆光轮廓光：勾出舱体边缘，避免白色舱段在深空里失去体积感
-    const rim = new THREE.DirectionalLight(0x9dc6ee, 0.55);
-    rim.position.set(-90, 26, -74);
-    scene.add(rim);
+    this.rimLight = new THREE.DirectionalLight(0x9dc6ee, 0.55);
+    this.rimLight.position.set(-90, 26, -74);
+    scene.add(this.rimLight);
 
     // 相机方向弱补光：抬起背光一侧的太阳翼，避免大面积电池毯发黑
-    const panelFill = new THREE.DirectionalLight(0x7fa6cf, 0.28);
-    panelFill.position.set(48, 4, 96);
-    scene.add(panelFill);
+    this.panelFill = new THREE.DirectionalLight(0x7fa6cf, 0.28);
+    this.panelFill.position.set(48, 4, 96);
+    scene.add(this.panelFill);
 
-    const fill = new THREE.HemisphereLight(0x7aa6c8, 0x0a1014, 0.1);
-    scene.add(fill);
+    this.hemisphere = new THREE.HemisphereLight(0x7aa6c8, 0x0a1014, 0.1);
+    scene.add(this.hemisphere);
 
     const environmentTexture = createEnvironmentTexture(this.sunDirection);
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -220,7 +227,7 @@ export class SpaceEnvironment {
     environmentTexture.dispose();
     pmrem.dispose();
 
-    const sunSprite = new THREE.Sprite(
+    this.sunSprite = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: createSunSpriteTexture(),
         color: 0xfff4df,
@@ -230,9 +237,9 @@ export class SpaceEnvironment {
         toneMapped: false,
       }),
     );
-    sunSprite.position.copy(this.sunDirection).multiplyScalar(21000);
-    sunSprite.scale.setScalar(2100);
-    scene.add(sunSprite);
+    this.sunSprite.position.copy(this.sunDirection).multiplyScalar(21000);
+    this.sunSprite.scale.setScalar(2100);
+    scene.add(this.sunSprite);
   }
 
   private createStars(): THREE.Group {
@@ -289,9 +296,42 @@ export class SpaceEnvironment {
     return group;
   }
 
-  update(elapsed: number): void {
-    this.earthSpinner.rotation.y = 1.396 + elapsed * 0.00035;
+  /**
+   * 每帧驱动轨道环境：
+   * @param elapsed 真实运行秒数，用于云层缓慢漂移
+   * @param sunDirection 世界坐标下的太阳方向（由轨道解算给出）
+   * @param sunlight 日照系数，0 为地影
+   * @param groundRotation 站下地面的累计转角
+   */
+  update(
+    elapsed: number,
+    sunDirection: THREE.Vector3,
+    sunlight: number,
+    groundRotation: number,
+  ): void {
+    const lit = THREE.MathUtils.clamp(sunlight, 0, 1);
+
+    this.sunDirection.copy(sunDirection);
+    this.baseDirection.copy(sunDirection);
+
+    // 地球贴图随轨道相对转动，云层另按真实时间慢漂
+    this.earthSpinner.rotation.y = 1.396 + groundRotation;
     this.earthMaterial.uniforms.uTime!.value = elapsed;
+    this.earthMaterial.uniforms.uSunDirection!.value.copy(this.sunDirection);
     this.atmosphereMaterial.uniforms.uSunDirection!.value.copy(this.sunDirection);
+
+    this.sunLight.position.copy(this.baseDirection).multiplyScalar(220);
+    this.sunSprite.position.copy(this.baseDirection).multiplyScalar(21000);
+    this.earthshine.position.set(-this.baseDirection.x * 60, -70, -this.baseDirection.z * 60);
+
+    // 进入地影后太阳直射消失，只留地球反照与轮廓补光，城市灯光成为主要光源
+    this.sunLight.intensity = 0.06 + lit * 4.14;
+    this.earthshine.intensity = 0.46 - lit * 0.14;
+    this.rimLight.intensity = 0.78 - lit * 0.23;
+    this.panelFill.intensity = 0.44 - lit * 0.16;
+    this.hemisphere.intensity = 0.16 - lit * 0.06;
+
+    const spriteMaterial = this.sunSprite.material as THREE.SpriteMaterial;
+    spriteMaterial.opacity = 0.25 + lit * 0.75;
   }
 }
