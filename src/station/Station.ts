@@ -413,30 +413,34 @@ function buildCore(materials: StationMaterials): {
   }
 
   // 核心舱太阳翼：两片 12.6m 单翼，向 ±Y 展开。
-  // 安装在回退到小柱段尾端的 -4.75 处，并加大后掠角 —— 原来装在 -3.55 且后掠 0.55，
-  // 翼面正好扫过机械臂的立柱空间，俯视图里会出现翼面穿过机械臂的穿帮。
+  // 太阳翼对日跟踪时绕展开轴整圈转动，翼面扫掠半径约 2.96m。
+  // 机械臂基座距翼轴只有 2.67m，翼根外移前会被扫掠面切到；
+  // 大柱段半径 2.1m，翼根导轨在旋转到朝向舱体时也会切进舱壁。
+  // 因此把翼根外移到 ±2.8m：高于肩关节顶端（2.46m），也超出大柱段半径，
+  // 再用驱动机构与斜撑补足 1.1m 的安装间距。
+  const wingRootY = 2.8;
   for (const side of [1, -1] as const) {
     const wing = createLargeWing(12.6, 5.8, materials, side);
-    wing.position.set(-4.75, side * 1.65, 0);
+    wing.position.set(-4.75, side * wingRootY, 0);
     wing.rotation.y = 0.75;
     group.add(wing);
     wings.push(wing);
 
     const drive = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.72, 24), materials.gold);
     drive.geometry.rotateX(Math.PI / 2);
-    drive.position.set(-4.75, side * 1.8, 0);
+    drive.position.set(-4.75, side * (wingRootY + 0.15), 0);
     group.add(drive);
 
     const driveRing = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.04, 8, 32), materials.silver);
     driveRing.rotation.x = Math.PI / 2;
-    driveRing.position.set(-4.75, side * 1.48, 0);
+    driveRing.position.set(-4.75, side * (wingRootY - 0.17), 0);
     group.add(driveRing);
 
     for (const z of [-0.8, 0.8]) {
       group.add(
         strut(
           new THREE.Vector3(-5.5, side * 1.55, z),
-          new THREE.Vector3(-4.75, side * 2.0, 0),
+          new THREE.Vector3(-4.75, side * (wingRootY + 0.15), 0),
           0.035,
           materials.silver,
         ),
