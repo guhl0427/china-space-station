@@ -33,8 +33,10 @@ interface CameraTween {
 interface DockingState {
   vehicle: 'shenzhou' | 'tianzhou';
   elapsed: number;
-  /** 镜头导演是否仍在自动跟拍，用户拖拽后交给自由视角。 */
-  director: boolean;
+  /** 任务开始时的机位偏移（相机 - 注视点），用于切入跟拍机位的过渡。 */
+  enterOffset: THREE.Vector3;
+  /** 切入跟拍机位的过渡进度 0→1。 */
+  blend: number;
 }
 
 const easeInOutCubic = (value: number): number =>
@@ -62,6 +64,7 @@ export class StationExperience {
   private warpIndex = 0;
   private readonly directorPosition = new THREE.Vector3();
   private readonly directorTarget = new THREE.Vector3();
+  private readonly directorShift = new THREE.Vector3();
   private docking: DockingState | undefined;
   private dockSequence = 0;
   private readonly hud: Hud;
@@ -153,8 +156,9 @@ export class StationExperience {
         }
       },
       onResetView: () => {
+        // 对接演示期间镜头锁在飞船上，重置视角不抢镜；任务结束会自动回全景
         if (this.docking) {
-          this.docking.director = false;
+          return;
         }
         this.focusOverview(1.7);
       },
@@ -333,10 +337,7 @@ export class StationExperience {
   }
 
   private readonly handleUserInterrupt = (): void => {
-    // 对接演示期间用户一拖拽就交还自由视角，飞船继续按流程靠泊
-    if (this.docking?.director) {
-      this.docking.director = false;
-    }
+    // 对接演示期间拖拽只改变绕飞船的观察角度，跟拍本身不会中断
     if (!this.tween.active) {
       return;
     }
@@ -370,9 +371,8 @@ export class StationExperience {
       this.playIntro();
     }
 
-    if (this.docking?.director) {
+    if (this.docking) {
       this.updateDirector(delta);
-      this.camera.lookAt(this.controls.target);
     } else if (this.tween.active) {
       this.updateTween(frameDelta);
       this.camera.lookAt(this.controls.target);
@@ -436,6 +436,10 @@ export class StationExperience {
   }
 
   private focusHotspot(id: string): void {
+    // 对接演示期间保持对飞船的跟拍，热点聚焦不打断任务镜头
+    if (this.docking) {
+      return;
+    }
     const hotspot = this.station?.hotspots.find((item) => item.id === id);
     if (!hotspot) {
       return;
@@ -512,7 +516,14 @@ export class StationExperience {
     this.hud.beginMission(vehicle === 'shenzhou' ? '神舟载人飞船' : '天舟货运飞船');
     station.setShipSeparation(vehicle, 0);
 
-    this.docking = { vehicle, elapsed: 0, director: true };
+    this.docking = {
+      vehicle,
+      elapsed: 0,
+      enterOffset: this.camera.position.clone().sub(this.controls.target),
+      blend: 0,
+    };
+    // 跟拍期间滚轮缩放应围绕飞船而非光标，否则缩放会把注视点从飞船身上扯开
+    this.controls.zoomToCursor = false;
   }
 
   private updateDocking(delta: number): void {
@@ -553,17 +564,13 @@ export class StationExperience {
     this.hud.updateMission(stage, separation, Math.min(t / 28, 1));
 
     if (t >= 28) {
-      const hadDirector = state.director;
       this.docking = undefined;
       this.hud.endMission();
+      this.controls.zoomToCursor = true;
       this.controls.autoRotate = this.autoRotateEnabled;
-      if (hadDirector) {
-        this.focusOverview(1.8);
-      } else if (this.controls.target.length() > 60) {
-        // 用户中途接管镜头且仍停在远处的跟拍位置时，平滑回到全景，
-        // 避免任务结束后注视点还在百米外、旋转中心对着空处。
-        this.focusOverview(1.8);
-      }
+      // 任务结束一律平滑回全景：跟拍过程中无论用户怎么转、怎么缩放，
+      // 注视点都停在飞船上，结尾必须重新对回构型中心。
+      this.focusOverview(1.8);
     }
   }
 
@@ -576,24 +583,28 @@ export class StationExperience {
 
     const ship = state.vehicle === 'shenzhou' ? station.shenzhou : station.tianzhou;
     const outward = state.vehicle === 'shenzhou' ? 1 : -1;
-    const baseX = state.vehicle === 'shenzhou' ? 2.58 : -14.45;
-    const separation = Math.abs(ship.position.x - baseX);
+    // 船体中心：对接面在 ship.position 处，船体沿 outward 方向延伸
+    const centerX = ship.position.x + outward * (state.vehicle === 'shenzhou' ? 4.0 : 4.7);
+    this.directorTarget.set(centerX, -1.5, 0);
 
-    if (separation > 24) {
-      // 从侧后方跟拍飞船：能看到船体轮廓，空间站留在背景里，
-      // 相机放在太阳翼平面之外，避免大翼面糊住半个画面。
-      // 注视点压低一点，让船体落在任务面板上方。
-      this.directorPosition.set(ship.position.x + outward * 6, 12, 32);
-      this.directorTarget.set(ship.position.x, -2, 0);
+    if (state.blend < 1) {
+      // 开场从当前机位平滑切到侧后方跟拍机位：插值的是相对飞船的偏移，
+      // 所以过渡过程中飞船也始终钉在画面中央。
+      state.blend = Math.min(1, state.blend + delta / 1.4);
+      const eased = easeInOutCubic(state.blend);
+      this.directorPosition.set(outward * 3.5, 10.5, 29).lerp(state.enterOffset, 1 - eased);
+      this.camera.position.copy(this.directorTarget).add(this.directorPosition);
+      this.controls.target.copy(this.directorTarget);
     } else {
-      // 最后 24 m 切到侧后方的对接特写：同时看到端口、飞船头部与节点舱
-      this.directorPosition.set(baseX + outward * 20, 10, 30);
-      this.directorTarget.set(baseX + outward * 4, -3, 0);
+      // 逐帧把注视点与相机一起平移：镜头永远停在飞船的同一相对位置。
+      // 用户拖拽只改变绕飞船的方位角，滚轮只改变到飞船的距离，
+      // 不会把镜头从飞船上甩开，任务结束时也不会留下偏移的旋转中心。
+      this.directorShift.subVectors(this.directorTarget, this.controls.target);
+      this.controls.target.copy(this.directorTarget);
+      this.camera.position.add(this.directorShift);
     }
 
-    const smoothing = 1 - Math.exp(-2.8 * Math.min(delta, 0.1));
-    this.camera.position.lerp(this.directorPosition, smoothing);
-    this.controls.target.lerp(this.directorTarget, smoothing);
+    this.controls.update(delta);
   }
 
   private startTween(
