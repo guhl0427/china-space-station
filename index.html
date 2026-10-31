@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#050608" />
+    <meta
+      name="description"
+      content="中国空间站（天宫）在轨构型 Three.js 实时三维档案：天和核心舱、问天与梦天实验舱、神舟载人飞船、天舟货运飞船。"
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #050608;
+      }
+    </style>
+    <link rel="stylesheet" href="/src/styles/main.css" />
+    <title>中国空间站 · 天宫 | 在轨构型档案</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene" aria-label="中国空间站三维模型，可拖拽旋转、滚轮缩放"></canvas>
+
+      <div class="atmosphere" aria-hidden="true"></div>
+      <div class="grain" aria-hidden="true"></div>
+      <div class="spine" aria-hidden="true"></div>
+
+      <header class="masthead">
+        <div class="masthead__top">
+          <span class="seal" aria-hidden="true">
+            <b>天宫</b>
+            <i>TG–01</i>
+          </span>
+          <div class="masthead__kicker">
+            <span class="masthead__dash" aria-hidden="true"></span>
+            ORBITAL CONFIGURATION DOSSIER
+            <b>TG–01</b>
+          </div>
+        </div>
+        <h1 class="masthead__title">
+          <span>中国空间站</span>
+          <em>天宫</em>
+        </h1>
+        <p class="masthead__sub">
+          TIANGONG SPACE STATION
+          <span aria-hidden="true">/</span>
+          在轨构型数字档案
+        </p>
+      </header>
+
+      <aside class="telemetry" aria-label="在轨遥测数据">
+        <header class="telemetry__head">
+          <span>在轨状态</span>
+          <span class="telemetry__en">LIVE TELEMETRY</span>
+        </header>
+        <dl class="telemetry__list">
+          <div class="telemetry__row">
+            <dt>轨道高度<small>ALTITUDE</small></dt>
+            <dd><b id="telemetry-altitude">389.2</b><i>km</i></dd>
+          </div>
+          <div class="telemetry__row">
+            <dt>飞行速度<small>VELOCITY</small></dt>
+            <dd><b id="telemetry-velocity">7.68</b><i>km/s</i></dd>
+          </div>
+          <div class="telemetry__row">
+            <dt>轨道倾角<small>INCLINATION</small></dt>
+            <dd><b>41.5</b><i>deg</i></dd>
+          </div>
+          <div class="telemetry__row">
+            <dt>在轨天数<small>MISSION DAYS</small></dt>
+            <dd><b id="mission-days">—</b><i>d</i></dd>
+          </div>
+          <div class="telemetry__row telemetry__row--wide">
+            <dt>构型状态<small>CONFIGURATION</small></dt>
+            <dd class="is-config">三舱 T 字构型</dd>
+          </div>
+        </dl>
+        <footer class="telemetry__foot">
+          <span class="telemetry__pulse" aria-hidden="true"></span>
+          UTC <b id="utc-clock">--:--:--</b>
+          <span>·</span>
+          公开轨道参数推算
+        </footer>
+      </aside>
+
+      <svg id="label-lines" class="label-lines" aria-hidden="true"></svg>
+      <div id="labels" class="labels" aria-label="空间站舱段标注"></div>
+
+      <aside id="module-card" class="module-card" aria-live="polite" aria-hidden="true">
+        <div class="module-card__paper" aria-hidden="true"></div>
+        <button
+          id="module-close"
+          class="module-card__close"
+          type="button"
+          aria-label="关闭舱段信息"
+        >
+          <span></span><span></span>
+        </button>
+        <p class="module-card__eyebrow">
+          <span id="card-index">01</span>
+          <span id="card-en"></span>
+        </p>
+        <h2 id="card-title"></h2>
+        <p class="module-card__desc" id="card-desc"></p>
+        <dl class="module-card__specs" id="card-specs"></dl>
+        <div class="module-card__stamp" aria-hidden="true">
+          <b>中国航天</b><i>CMSA</i>
+        </div>
+      </aside>
+
+      <nav class="controls" aria-label="视图控制">
+        <button class="controls__btn is-active" type="button" data-action="orbit" aria-pressed="true">
+          自动环绕
+        </button>
+        <button class="controls__btn is-active" type="button" data-action="labels" aria-pressed="true">
+          结构标注
+        </button>
+        <button class="controls__btn" type="button" data-action="reset">重置视角</button>
+      </nav>
+
+      <nav class="index" aria-label="舱段索引">
+        <div class="index__head">
+          <span>舱段索引</span>
+          <span class="index__en">MODULE INDEX / 07</span>
+          <span class="index__hint">拖拽环绕 · 滚轮缩放 · 点击编号查看舱段</span>
+          <span class="index__ticker" aria-hidden="true">
+            <span>ALT <b id="ticker-altitude">389.2</b><i>km</i></span>
+            <span>VEL <b id="ticker-velocity">7.68</b><i>km/s</i></span>
+            <span>INC <b>41.5°</b></span>
+            <span>UTC <b id="ticker-clock">--:--:--</b></span>
+          </span>
+        </div>
+        <div class="index__list" id="index-list" role="list"></div>
+      </nav>
+
+      <div class="loader" id="loader" role="status" aria-live="polite">
+        <div class="loader__inner">
+          <div class="loader__head">
+            <p>CHINA MANNED SPACE ENGINEERING</p>
+            <p>档案编号 <b>TG–2021–01</b></p>
+          </div>
+          <div class="loader__mark">
+            <span class="loader__cn">天宫</span>
+            <span class="loader__en">TIANGONG<br />ORBITAL DOSSIER</span>
+          </div>
+          <div class="loader__bar" aria-hidden="true"><i id="loader-progress"></i></div>
+          <div class="loader__status">
+            <span id="loader-status">正在建立轨道参考系</span>
+            <b id="loader-percent">0%</b>
+          </div>
+          <div class="loader__meta" aria-hidden="true">
+            <span>三舱构型</span>
+            <span>在轨 389.2 KM</span>
+            <span>41.5° 倾角</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="error" class="error" hidden>
+        <h2>无法初始化三维场景</h2>
+        <p>当前浏览器或设备不支持 WebGL 2，请使用最新版 Chrome、Edge 或 Safari 访问。</p>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

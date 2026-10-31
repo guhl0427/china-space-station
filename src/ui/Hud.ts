@@ -1,0 +1,413 @@
+import * as THREE from 'three';
+import type { Hotspot, Station } from '../station/Station';
+
+export interface HudCallbacks {
+  onAutoRotate: (enabled: boolean) => void;
+  onResetView: () => void;
+  onFocus: (id: string) => void;
+}
+
+function requireElement<T extends Element>(selector: string): T {
+  const element = document.querySelector<T>(selector);
+  if (!element) {
+    throw new Error(`Missing HUD element: ${selector}`);
+  }
+  return element;
+}
+
+const pad2 = (value: number): string => String(value).padStart(2, '0');
+
+export class Hud {
+  private readonly app = requireElement<HTMLDivElement>('#app');
+  private readonly labelsLayer = requireElement<HTMLDivElement>('#labels');
+  private readonly labelLines = requireElement<SVGSVGElement>('#label-lines');
+  private readonly card = requireElement<HTMLElement>('#module-card');
+  private readonly cardIndex = requireElement<HTMLElement>('#card-index');
+  private readonly cardTitle = requireElement<HTMLElement>('#card-title');
+  private readonly cardEn = requireElement<HTMLElement>('#card-en');
+  private readonly cardDesc = requireElement<HTMLElement>('#card-desc');
+  private readonly cardSpecs = requireElement<HTMLElement>('#card-specs');
+  private readonly loader = requireElement<HTMLDivElement>('#loader');
+  private readonly loaderBar = requireElement<HTMLElement>('#loader-progress');
+  private readonly loaderPercent = requireElement<HTMLElement>('#loader-percent');
+  private readonly loaderStatus = requireElement<HTMLElement>('#loader-status');
+  private readonly missionDays = requireElement<HTMLElement>('#mission-days');
+  private readonly utcClock = requireElement<HTMLElement>('#utc-clock');
+  private readonly altitude = requireElement<HTMLElement>('#telemetry-altitude');
+  private readonly velocity = requireElement<HTMLElement>('#telemetry-velocity');
+  private readonly tickerAltitude = requireElement<HTMLElement>('#ticker-altitude');
+  private readonly tickerVelocity = requireElement<HTMLElement>('#ticker-velocity');
+  private readonly tickerClock = requireElement<HTMLElement>('#ticker-clock');
+  private readonly indexList = requireElement<HTMLElement>('#index-list');
+  private readonly orbitButton = requireElement<HTMLButtonElement>('[data-action="orbit"]');
+  private readonly controls = requireElement<HTMLElement>('.controls');
+
+  private readonly buttons = new Map<string, HTMLButtonElement>();
+  private readonly indexItems = new Map<string, HTMLButtonElement>();
+  private readonly lines = new Map<string, SVGPolylineElement>();
+  private readonly anchors = new Map<string, SVGCircleElement>();
+  private readonly labelSize = new Map<string, { width: number; height: number }>();
+  private readonly forward = new THREE.Vector3();
+  private readonly projected = new THREE.Vector3();
+  private readonly worldPosition = new THREE.Vector3();
+
+  private station: Station | undefined;
+  private labelsVisible = true;
+  private activeId: string | undefined;
+
+  constructor(private readonly callbacks: HudCallbacks) {
+    requireElement<HTMLButtonElement>('#module-close').addEventListener('click', () => {
+      this.clearSelection();
+    });
+
+    this.controls.addEventListener('click', (event) => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('.controls__btn');
+      if (!button) {
+        return;
+      }
+      const action = button.dataset.action;
+
+      if (action === 'orbit') {
+        const enabled = !button.classList.contains('is-active');
+        button.classList.toggle('is-active', enabled);
+        button.setAttribute('aria-pressed', String(enabled));
+        this.callbacks.onAutoRotate(enabled);
+      } else if (action === 'labels') {
+        this.labelsVisible = !this.labelsVisible;
+        button.classList.toggle('is-active', this.labelsVisible);
+        button.setAttribute('aria-pressed', String(this.labelsVisible));
+        this.labelsLayer.classList.toggle('is-off', !this.labelsVisible);
+        this.labelLines.classList.toggle('is-off', !this.labelsVisible);
+      } else if (action === 'reset') {
+        this.clearSelection();
+        this.callbacks.onResetView();
+      }
+    });
+
+    this.updateMissionDays();
+    this.updateClock();
+    window.setInterval(() => this.updateMissionDays(), 60_000);
+    window.setInterval(() => this.updateClock(), 1_000);
+    window.setInterval(() => this.updateTelemetry(), 2_400);
+  }
+
+  bindStation(station: Station): void {
+    this.station = station;
+    this.indexList.replaceChildren();
+
+    station.hotspots.forEach((hotspot, position) => {
+      const code = hotspot.code ?? pad2(position + 1);
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'label';
+      button.dataset.id = hotspot.id;
+      button.setAttribute('aria-label', `查看${hotspot.title}`);
+      button.innerHTML = `
+        <span class="label__no">${code}</span>
+        <span class="label__name">${hotspot.short ?? hotspot.title}</span>
+      `;
+      button.addEventListener('click', () => {
+        this.select(hotspot);
+        this.callbacks.onFocus(hotspot.id);
+      });
+      this.labelsLayer.append(button);
+      this.buttons.set(hotspot.id, button);
+
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      line.style.display = 'none';
+      this.labelLines.append(line);
+      this.lines.set(hotspot.id, line);
+
+      const anchor = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      anchor.setAttribute('r', '1.6');
+      anchor.setAttribute('fill', 'rgba(236, 228, 213, 0.55)');
+      anchor.style.display = 'none';
+      this.labelLines.append(anchor);
+      this.anchors.set(hotspot.id, anchor);
+
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'index__item';
+      item.setAttribute('role', 'listitem');
+      item.dataset.id = hotspot.id;
+      item.innerHTML = `
+        <span class="index__no">${code}</span>
+        <span class="index__name">${hotspot.short ?? hotspot.title}</span>
+        <span class="index__meta">${hotspot.meta ?? hotspot.en}</span>
+      `;
+      item.addEventListener('click', () => {
+        this.select(hotspot);
+        this.callbacks.onFocus(hotspot.id);
+      });
+      this.indexList.append(item);
+      this.indexItems.set(hotspot.id, item);
+    });
+
+    window.requestAnimationFrame(() => this.measureLabels());
+    window.addEventListener('resize', this.handleLabelResize);
+  }
+
+  setAutoRotate(enabled: boolean): void {
+    this.orbitButton.classList.toggle('is-active', enabled);
+    this.orbitButton.setAttribute('aria-pressed', String(enabled));
+  }
+
+  setLoadingProgress(progress: number): void {
+    const percent = Math.round(THREE.MathUtils.clamp(progress, 0, 1) * 100);
+    this.loaderBar.style.width = `${percent}%`;
+    this.loaderPercent.textContent = `${percent}%`;
+
+    if (progress < 0.2) {
+      this.loaderStatus.textContent = '正在建立轨道参考系';
+    } else if (progress < 0.55) {
+      this.loaderStatus.textContent = '正在生成舱体表面材质';
+    } else if (progress < 0.85) {
+      this.loaderStatus.textContent = '正在装配三舱 T 字构型';
+    } else {
+      this.loaderStatus.textContent = '正在校准太阳翼对日姿态';
+    }
+  }
+
+  finishLoading(): void {
+    this.loaderBar.style.width = '100%';
+    this.loaderPercent.textContent = '100%';
+    this.loaderStatus.textContent = '在轨构型已建立';
+
+    window.setTimeout(() => {
+      this.loader.classList.add('is-done');
+      this.app.classList.add('app-is-ready');
+    }, 460);
+  }
+
+  failLoading(): void {
+    this.loader.classList.add('is-done');
+    const error = document.querySelector<HTMLElement>('#error');
+    if (error) {
+      error.hidden = false;
+    }
+  }
+
+  updateLabels(camera: THREE.PerspectiveCamera): void {
+    const station = this.station;
+    if (!station) {
+      return;
+    }
+
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+
+    // 工程制图式标注：标注不再浮在模型上，而是排到画面两侧的窄列里，
+    // 用折线引线指回舱段，避免七个黑框压在空间站主体上。
+    const edge = Math.min(26, Math.max(16, width * 0.035));
+    const columnWidth = Math.min(132, Math.max(84, width * 0.17));
+    const leftInner = edge + columnWidth;
+    const rightInner = width - edge - columnWidth;
+    const bottomLimit = height - 116;
+
+    const masthead = document.querySelector<HTMLElement>('.masthead');
+    const telemetry = document.querySelector<HTMLElement>('.telemetry');
+    const mastheadBottom =
+      masthead && masthead.offsetParent !== null ? masthead.getBoundingClientRect().bottom : 0;
+    const telemetryBottom =
+      telemetry && telemetry.offsetParent !== null ? telemetry.getBoundingClientRect().bottom : 0;
+    const leftTop = Math.max(96, mastheadBottom + 26);
+    const rightTop = Math.max(96, telemetryBottom + 26);
+
+    camera.getWorldDirection(this.forward);
+    station.root.updateWorldMatrix(true, false);
+
+    const candidates: Array<{
+      button: HTMLButtonElement;
+      line: SVGPolylineElement;
+      anchorPoint: SVGCircleElement;
+      anchorX: number;
+      anchorY: number;
+      left: boolean;
+    }> = [];
+
+    for (const hotspot of station.hotspots) {
+      const button = this.buttons.get(hotspot.id);
+      const line = this.lines.get(hotspot.id);
+      const anchorPoint = this.anchors.get(hotspot.id);
+      if (!button || !line || !anchorPoint) {
+        continue;
+      }
+
+      // 聚焦舱段时只保留当前标注与引线，其余引线会被纸卡遮住一半，
+      // 只剩几条无主线的折线指向画面边缘，反而更乱。
+      if (this.activeId !== undefined && hotspot.id !== this.activeId) {
+        button.classList.remove('is-visible');
+        line.style.display = 'none';
+        anchorPoint.style.display = 'none';
+        continue;
+      }
+
+      this.worldPosition.copy(hotspot.anchor);
+      station.root.localToWorld(this.worldPosition);
+
+      this.projected.copy(this.worldPosition).project(camera);
+      const facing = this.worldPosition.clone().sub(camera.position).dot(this.forward) > 0;
+      const inFrame =
+        facing &&
+        this.projected.z > -1 &&
+        this.projected.z < 1 &&
+        Math.abs(this.projected.x) < 1.05 &&
+        Math.abs(this.projected.y) < 1.05;
+
+      if (!inFrame) {
+        button.classList.remove('is-visible');
+        line.style.display = 'none';
+        anchorPoint.style.display = 'none';
+        continue;
+      }
+
+      const anchorX = (this.projected.x * 0.5 + 0.5) * width;
+      const anchorY = (-this.projected.y * 0.5 + 0.5) * height;
+
+      button.classList.add('is-visible');
+      line.style.display = '';
+      anchorPoint.style.display = '';
+
+      candidates.push({
+        button,
+        line,
+        anchorPoint,
+        anchorX,
+        anchorY,
+        left: anchorX < (leftInner + rightInner) / 2,
+      });
+    }
+
+    for (const side of [true, false]) {
+      const items = candidates.filter((item) => item.left === side);
+      if (items.length === 0) {
+        continue;
+      }
+
+      items.sort((a, b) => a.anchorY - b.anchorY);
+
+      const top = side ? leftTop : rightTop;
+      const available = bottomLimit - top;
+      const heights = items.map((item) => (this.labelSize.get(item.button.dataset.id ?? '')?.height ?? 20));
+      const tallest = Math.max(...heights, 18);
+      const gap =
+        items.length > 1
+          ? THREE.MathUtils.clamp(
+              (available - items.length * tallest) / (items.length - 1),
+              4,
+              22,
+            )
+          : 0;
+
+      // 先按锚点高度顺排，再回推一次，保证整列不越过底栏
+      const positions: number[] = [];
+      let cursor = top + tallest / 2;
+      for (const item of items) {
+        const y = Math.max(cursor, item.anchorY);
+        positions.push(y);
+        cursor = y + tallest + gap;
+      }
+      const overflow = positions.length > 0 ? positions[positions.length - 1]! + tallest / 2 - bottomLimit : 0;
+      if (overflow > 0) {
+        for (let index = 0; index < positions.length; index += 1) {
+          positions[index] = Math.max(top + tallest / 2, positions[index]! - overflow);
+        }
+      }
+
+      items.forEach((item, index) => {
+        const y = THREE.MathUtils.clamp(positions[index]!, top + tallest / 2, bottomLimit);
+        const size = this.labelSize.get(item.button.dataset.id ?? '') ?? { width: 96, height: 20 };
+        const labelWidth = Math.min(size.width, columnWidth);
+
+        item.button.classList.toggle('is-left', side);
+        item.button.classList.toggle('is-right', !side);
+        item.button.style.left = side
+          ? `${(leftInner - labelWidth).toFixed(1)}px`
+          : `${rightInner.toFixed(1)}px`;
+        item.button.style.top = `${y.toFixed(1)}px`;
+
+        const elbowX = side ? leftInner + 7 : rightInner - 7;
+        const endX = side ? leftInner : rightInner;
+        item.line.setAttribute(
+          'points',
+          `${item.anchorX.toFixed(1)},${item.anchorY.toFixed(1)} ${elbowX.toFixed(1)},${y.toFixed(
+            1,
+          )} ${endX.toFixed(1)},${y.toFixed(1)}`,
+        );
+        item.anchorPoint.setAttribute('cx', item.anchorX.toFixed(1));
+        item.anchorPoint.setAttribute('cy', item.anchorY.toFixed(1));
+      });
+    }
+  }
+
+  private readonly handleLabelResize = (): void => {
+    window.requestAnimationFrame(() => this.measureLabels());
+  };
+
+  private measureLabels(): void {
+    for (const [id, button] of this.buttons) {
+      this.labelSize.set(id, {
+        width: button.offsetWidth || 96,
+        height: button.offsetHeight || 22,
+      });
+    }
+  }
+
+  private select(hotspot: Hotspot): void {
+    this.activeId = hotspot.id;
+    for (const [id, button] of this.buttons) {
+      button.classList.toggle('is-active', id === hotspot.id);
+    }
+    for (const [id, item] of this.indexItems) {
+      item.classList.toggle('is-active', id === hotspot.id);
+    }
+
+    this.cardIndex.textContent = hotspot.code ?? '01';
+    this.cardTitle.textContent = hotspot.info.title;
+    this.cardEn.textContent = hotspot.info.en;
+    this.cardDesc.textContent = hotspot.info.description;
+    this.cardSpecs.innerHTML = hotspot.info.specs
+      .map((spec) => `<div><dt>${spec.label}</dt><dd>${spec.value}</dd></div>`)
+      .join('');
+    this.card.classList.add('is-open');
+    this.card.setAttribute('aria-hidden', 'false');
+    this.app.classList.add('app-is-focused');
+  }
+
+  private clearSelection(): void {
+    this.activeId = undefined;
+    this.card.classList.remove('is-open');
+    this.card.setAttribute('aria-hidden', 'true');
+    this.app.classList.remove('app-is-focused');
+    for (const button of this.buttons.values()) {
+      button.classList.remove('is-active');
+    }
+    for (const item of this.indexItems.values()) {
+      item.classList.remove('is-active');
+    }
+  }
+
+  private updateMissionDays(): void {
+    const launch = new Date('2021-04-29T03:23:00Z').getTime();
+    const days = Math.max(0, Math.floor((Date.now() - launch) / 86_400_000));
+    this.missionDays.textContent = days.toLocaleString('zh-CN');
+  }
+
+  private updateClock(): void {
+    const now = new Date();
+    const clock = `${pad2(now.getUTCHours())}:${pad2(now.getUTCMinutes())}:${pad2(now.getUTCSeconds())}`;
+    this.utcClock.textContent = clock;
+    this.tickerClock.textContent = clock;
+  }
+
+  private updateTelemetry(): void {
+    const drift = Math.sin(Date.now() / 42_000);
+    const altitude = (389.2 + drift * 0.28).toFixed(1);
+    const velocity = (7.68 + Math.cos(Date.now() / 55_000) * 0.012).toFixed(2);
+    this.altitude.textContent = altitude;
+    this.velocity.textContent = velocity;
+    this.tickerAltitude.textContent = altitude;
+    this.tickerVelocity.textContent = velocity;
+  }
+}
