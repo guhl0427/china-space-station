@@ -16,6 +16,15 @@ import {
 } from './parts';
 import { LargeSolarWingPair, createLargeWing } from './LargeSolarWing';
 import { RoboticArm } from './RoboticArm';
+import {
+  CORE_LENGTH,
+  CORE_WING_LENGTH,
+  LAB_LENGTH,
+  LAB_WING_LENGTH,
+  LAB_WING_SPAN,
+  SHENZHOU,
+  TIANZHOU,
+} from './dimensions';
 import { createShenzhou } from './Shenzhou';
 import { createTianzhou } from './Tianzhou';
 
@@ -28,6 +37,12 @@ export interface ModuleInfo {
   title: string;
   en: string;
   description: string;
+  /** 面向公众的三层讲解：它是什么 / 为什么要这样设计 / 观察要点。 */
+  narrative: {
+    what: string;
+    why: string;
+    how: string;
+  };
   specs: Spec[];
 }
 
@@ -412,7 +427,7 @@ function buildCore(materials: StationMaterials): {
     }
   }
 
-  // 核心舱太阳翼：单翼 12m 级、双翼展 28.4m，与真实天和一致。
+  // 核心舱太阳翼：单翼 12.6m、双翼展 25.2m，与真实天和一致。
   // 真实天和的翼片沿 T 字横轴（Z）从大柱段两侧水平展开，翼面绕该轴整圈对日转动。
   const wingRootZ = 2.15;
   for (const side of [1, -1] as const) {
@@ -421,7 +436,7 @@ function buildCore(materials: StationMaterials): {
     mount.rotation.x = side * (Math.PI / 2);
     group.add(mount);
 
-    const wing = createLargeWing(12.05, 5.4, materials, 1);
+    const wing = createLargeWing(CORE_WING_LENGTH, 5.4, materials, 1);
     mount.add(wing);
     wings.push(wing);
 
@@ -556,7 +571,7 @@ function buildLab(
   endCone.position.x = 14.1;
   group.add(endCone);
 
-  // 资源舱：2.8m 细筒、长 3.5m，太阳翼双自由度对日定向装置装在它的末端
+  // 资源舱：2.8m 细筒、长 3.5m，末端是对日定向装置（真实机构为双自由度，本模型演示单轴）
   const resource = cylinderX(1.4, 1.4, 3.5, materials.hull, 64);
   resource.position.x = 16.15;
   group.add(resource);
@@ -767,7 +782,7 @@ function buildLab(
     }
   }
 
-  // 资源舱末端舱门与双自由度对日定向装置
+  // 资源舱末端舱门与对日定向装置（真实机构双自由度）
   const resourceHatch = createEndHatch(0.95, materials);
   resourceHatch.position.x = 17.9;
   group.add(resourceHatch);
@@ -857,11 +872,16 @@ export class Station {
           en: 'TIANHE CORE MODULE',
           description:
             '中国空间站的管理与控制中心，由节点舱、小柱段、大柱段与资源舱组成，承担交会对接、组合体姿态控制与乘组长期驻留。',
+          narrative: {
+            what: '全长 16.6 米，由节点舱、小柱段、大柱段和资源舱四段串联而成。节点舱上的多个对接口，是三舱与飞船汇合的“十字路口”。',
+            why: '核心舱放在构型正中，三舱和两艘飞船都围绕它停靠；大柱段直径 4.2 米，为航天员留出工作与生活空间；推进剂放在尾部资源舱，与密封舱隔开。',
+            how: '拖动模型绕到节点舱一侧，能看到球形舱体上的多个对接口；再对比大柱段与资源舱的粗细变化，就能读出“控制—生活—动力”的分工。',
+          },
           specs: [
-            { label: '舱体长度', value: '16.6 m' },
+            { label: '舱体长度', value: `${CORE_LENGTH} m` },
             { label: '最大直径', value: '4.2 m' },
             { label: '发射时间', value: '2021.04.29' },
-            { label: '太阳翼', value: '2 × 12.6 m' },
+            { label: '太阳翼', value: `2 × ${CORE_WING_LENGTH} m` },
           ],
         },
       },
@@ -879,8 +899,13 @@ export class Station {
           en: 'WENTIAN LAB MODULE',
           description:
             '面向生命科学与生物技术的实验舱，配置气闸舱、舱外实验平台和小型机械臂，可支持航天员出舱活动。',
+          narrative: {
+            what: `全长 ${LAB_LENGTH} 米，横向对接在节点舱侧向端口。尾部是气闸舱与舱外实验平台，还带一台小型机械臂。`,
+            why: '生命科学实验需要独立空间和洁净的出入路径，气闸舱让航天员不必穿过核心舱就能出舱，减少舱内污染与行走距离。',
+            how: '从侧上方看，气闸舱是带圆形舱门的短圆柱；舱外平台上密布的方形接口，就是实验载荷的“插座”。',
+          },
           specs: [
-            { label: '舱体长度', value: '17.9 m' },
+            { label: '舱体长度', value: `${LAB_LENGTH} m` },
             { label: '最大直径', value: '4.2 m' },
             { label: '发射时间', value: '2022.07.24' },
             { label: '实验领域', value: '生命科学' },
@@ -901,8 +926,13 @@ export class Station {
           en: 'MENGJIAN LAB MODULE',
           description:
             '面向微重力物理与空间材料科学的实验舱，配置货物气闸舱与舱外载荷平台，两舱共同构成 T 字构型。',
+          narrative: {
+            what: `全长 ${LAB_LENGTH} 米，与问天对称分布在核心舱两侧，配置货物气闸舱和舱外载荷平台。`,
+            why: '微重力与材料实验需要把样品频繁送出舱外，货物气闸舱能把整件载荷送出，不必让航天员出舱搬运。',
+            how: '对比两座实验舱尾部：问天是供人出入的气闸舱，梦天是供货物进出的方形舱门，这是区分两舱最直观的特征。',
+          },
           specs: [
-            { label: '舱体长度', value: '17.9 m' },
+            { label: '舱体长度', value: `${LAB_LENGTH} m` },
             { label: '最大直径', value: '4.2 m' },
             { label: '发射时间', value: '2022.10.31' },
             { label: '实验领域', value: '微重力科学' },
@@ -924,9 +954,14 @@ export class Station {
           en: 'SHENZHOU CREW VEHICLE',
           description:
             '由轨道舱、返回舱与推进舱组成，承担航天员天地往返运输，目前对接于核心舱节点舱前向端口。',
+          narrative: {
+            what: '全长约 9 米，由轨道舱、返回舱、推进舱三段组成，最大直径 2.8 米，可乘 3 人。',
+            why: '返回舱做成钝锥形，是为了再入时形成稳定的气动外形并承受高温；推进舱集中放置发动机与推进剂；轨道舱在对接后兼作过道。',
+            how: '从侧面看三段直径变化：最前端是对接机构，中间是钟形返回舱，尾部推进舱带发动机喷管。',
+          },
           specs: [
-            { label: '飞船长度', value: '≈ 9.0 m' },
-            { label: '最大直径', value: '2.8 m' },
+            { label: '飞船长度', value: `${SHENZHOU.LENGTH} m` },
+            { label: '最大直径', value: `${SHENZHOU.MAX_DIAMETER} m` },
             { label: '乘员定员', value: '3 人' },
             { label: '当前状态', value: '前向对接' },
           ],
@@ -947,9 +982,14 @@ export class Station {
           en: 'TIANZHOU CARGO VEHICLE',
           description:
             '承担推进剂补加、货物补给与废弃物离轨处理，对接于核心舱后向端口，是空间站的“补给线”。',
+          narrative: {
+            what: '全长 10.6 米，由密封货舱与推进舱组成，最大直径 3.35 米，上行载货约 6.9 吨。',
+            why: '货舱运送生活物资与实验设备，推进舱还能为空间站补加推进剂；停靠核心舱后向端口，方便长期在轨补给。',
+            how: '注意它没有返回舱，外形比神舟更“胖”；尾部发动机与两侧太阳翼是辨认货运飞船的要点。',
+          },
           specs: [
-            { label: '飞船长度', value: '10.6 m' },
-            { label: '最大直径', value: '3.35 m' },
+            { label: '飞船长度', value: `${TIANZHOU.LENGTH} m` },
+            { label: '最大直径', value: `${TIANZHOU.MAX_DIAMETER} m` },
             { label: '上行载货', value: '≈ 6.9 t' },
             { label: '当前状态', value: '后向对接' },
           ],
@@ -968,12 +1008,17 @@ export class Station {
           title: '大型柔性太阳翼',
           en: 'FLEXIBLE SOLAR ARRAY',
           description:
-            '实验舱各配置两套双自由度柔性太阳翼，单翼展开长度 27 米，双翼展开跨度超过 55 米，是空间站的主要能源。',
+            `实验舱各配置两套柔性太阳翼，单翼展开长度 ${LAB_WING_LENGTH} 米，双翼展开跨度超过 55 米，是空间站的主要能源。`,
+          narrative: {
+            what: `两座实验舱各配置两套柔性太阳翼，单翼展开长 ${LAB_WING_LENGTH} 米，双翼跨度超过 55 米。`,
+            why: '空间站每 90 多分钟经历一次日照与地影，真实机构采用双自由度驱动让翼面持续对日；本模型演示单轴对日。柔性基板发射时可折叠收拢，节省整流罩空间。',
+            how: '看翼面上的电池片网格与根部铰链；把“时间”切到 ×60，观察整站进出地影时亮度变化，太阳翼仍保持对日姿态。',
+          },
           specs: [
-            { label: '单翼长度', value: '27 m' },
-            { label: '双翼跨度', value: '> 55 m' },
+            { label: '单翼长度', value: `${LAB_WING_LENGTH} m` },
+            { label: '双翼跨度', value: `> ${LAB_WING_SPAN} m` },
             { label: '电池类型', value: '三结砷化镓' },
-            { label: '驱动方式', value: '双自由度' },
+            { label: '驱动方式', value: '双自由度（演示单轴）' },
           ],
         },
       },
@@ -992,6 +1037,11 @@ export class Station {
           en: 'SPACE STATION ROBOTIC ARM',
           description:
             '具备 7 个自由度，可完成舱段转位、舱外载荷操作与航天员出舱支持，是空间站的关键作业装备。',
+          narrative: {
+            what: '臂展 10.2 米，7 个自由度，最大负载 25 吨，可在舱体表面“爬行”转移位置。',
+            why: '7 个自由度让末端能在舱外任意位置以合适姿态作业，类似人的肩、肘、腕；两端都能当“手”或“脚”，才能在舱体上换锚点移动。',
+            how: '留意关节处的圆柱形关节模块与末端执行器；它的作业区域与太阳翼旋转扫掠范围刻意错开，避免碰撞。',
+          },
           specs: [
             { label: '臂展长度', value: '10.2 m' },
             { label: '自由度', value: '7 DOF' },

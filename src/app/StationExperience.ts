@@ -37,7 +37,117 @@ interface DockingState {
   enterOffset: THREE.Vector3;
   /** 切入跟拍机位的过渡进度 0→1。 */
   blend: number;
+  paused: boolean;
+  speed: number;
 }
+
+interface DockingStage {
+  name: string;
+  desc: string;
+  /** 该阶段结束的时间点（秒），最后一阶段用 Infinity。 */
+  until: number;
+}
+
+/** 交会对接的科普阶段划分：时间经过压缩，仅用于说明过程。 */
+const DOCKING_STAGES: DockingStage[] = [
+  {
+    name: '分离撤离',
+    desc: '飞船从端口分离，退到安全距离，为再次接近留出空间。',
+    until: 4,
+  },
+  {
+    name: '远距离导引',
+    desc: '飞船与地面协同修正相对位置，把误差收敛到预定走廊内。',
+    until: 6,
+  },
+  {
+    name: '远距离接近',
+    desc: '飞船沿对接轴自主接近，雷达与光学敏感器接力测量相对距离和姿态。',
+    until: 15,
+  },
+  {
+    name: '停泊点 · 30 m',
+    desc: '在 30 米停泊点悬停确认状态，航天员与地面可以决定中止或继续。',
+    until: 18,
+  },
+  {
+    name: '最终逼近',
+    desc: '以厘米级精度沿轴向贴近，接近速度降到每秒几厘米。',
+    until: 25,
+  },
+  {
+    name: '接触捕获',
+    desc: '对接环接触并锁紧，缓冲机构吸收残余的相对速度。',
+    until: 26.5,
+  },
+  {
+    name: '锁紧完成',
+    desc: '完成机械锁紧与密封检查，两艘飞行器成为一体。',
+    until: 28,
+  },
+  {
+    name: '对接完成',
+    desc: '通道打开，航天员或货物可以进入空间站。',
+    until: Number.POSITIVE_INFINITY,
+  },
+];
+
+interface TourStep {
+  focusId?: string;
+  title: string;
+  text: string;
+  /** 该镜停留时间（秒），导览自动播放时按此推进。 */
+  hold: number;
+}
+
+const TOUR_STEPS: TourStep[] = [
+  {
+    title: '三舱 T 字构型',
+    text: '天和核心舱居中，问天、梦天两座实验舱横向展开，形成跨度约 55 米的 T 字基本构型。先看整体，再逐段拆解。',
+    hold: 10,
+  },
+  {
+    focusId: 'tianhe',
+    title: '天和核心舱',
+    text: '全站的管理与生活中心。节点舱像十字路口一样连接各个舱段，大柱段给航天员提供工作与生活空间，尾部资源舱则集中放置推进剂。',
+    hold: 11,
+  },
+  {
+    focusId: 'wentian',
+    title: '问天实验舱',
+    text: '生命科学实验的主阵地。尾部的气闸舱是航天员出舱的“门”，舱外平台则像一排排插座，供实验载荷挂载。',
+    hold: 11,
+  },
+  {
+    focusId: 'mengtian',
+    title: '梦天实验舱',
+    text: '微重力与材料科学的实验舱。它与问天外形相近，但尾部是货物气闸舱——一个送人出舱，一个送货出舱。',
+    hold: 11,
+  },
+  {
+    focusId: 'solar',
+    title: '大型柔性太阳翼',
+    text: '单翼展开 27 米，双翼跨度超过 55 米。真实机构采用双自由度驱动；本模型演示单轴对日，即使整站进出地影，也能保持发电姿态。',
+    hold: 11,
+  },
+  {
+    focusId: 'arm',
+    title: '七自由度机械臂',
+    text: '臂展 10.2 米，能抓起 25 吨的舱段。两端都可以当“手”或“脚”，所以它能在舱体表面爬行，把载荷送到不同位置。',
+    hold: 11,
+  },
+  {
+    focusId: 'shenzhou',
+    title: '停靠的飞船',
+    text: '前端是神舟载人飞船，后端是天舟货运飞船。一个送人往返，一个送物资和推进剂，它们让空间站可以长期有人驻留。',
+    hold: 11,
+  },
+  {
+    title: '下一次对接',
+    text: '飞船要先在远处对准对接轴，再到 30 米停泊点确认状态，最后以厘米级精度贴合并锁紧。点“对接演示”可以完整看一遍。',
+    hold: 12,
+  },
+];
 
 const easeInOutCubic = (value: number): number =>
   value < 0.5 ? 4 * value * value * value : 1 - Math.pow(-2 * value + 2, 3) / 2;
@@ -67,6 +177,11 @@ export class StationExperience {
   private readonly directorShift = new THREE.Vector3();
   private docking: DockingState | undefined;
   private dockSequence = 0;
+  private readonly speedSteps = [1, 2, 0.5];
+  private speedIndex = 0;
+  private tour: { index: number; playing: boolean; elapsed: number } | undefined;
+  private lastInteraction = 0;
+  private readonly idleTimeout = 120_000;
   private readonly hud: Hud;
   private station: Station | undefined;
   private environment: SpaceEnvironment | undefined;
@@ -85,7 +200,6 @@ export class StationExperience {
   };
 
   private elapsed = 0;
-  private focusedId: string | undefined;
   private autoRotateEnabled = true;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private loaded = false;
@@ -163,6 +277,10 @@ export class StationExperience {
         this.focusOverview(1.7);
       },
       onFocus: (id) => {
+        if (this.tour) {
+          this.exitTour();
+        }
+        this.lastInteraction = performance.now();
         this.focusHotspot(id);
       },
       onCycleWarp: () => {
@@ -170,6 +288,24 @@ export class StationExperience {
       },
       onStartDocking: () => {
         this.startDocking();
+      },
+      onTourToggle: () => {
+        this.toggleTour();
+      },
+      onTourPrev: () => {
+        this.stepTour(-1);
+      },
+      onTourNext: () => {
+        this.stepTour(1);
+      },
+      onTourExit: () => {
+        this.exitTour();
+      },
+      onMissionToggle: () => {
+        this.toggleMissionPause();
+      },
+      onMissionSpeed: () => {
+        this.cycleMissionSpeed();
       },
     });
     this.hud.setWarp(this.warpSteps[this.warpIndex]!);
@@ -181,9 +317,13 @@ export class StationExperience {
     }
 
     window.addEventListener('resize', this.handleResize);
+    // 任何界面点击都算一次交互，避免用户在读卡片时被空闲逻辑切回全景
+    document.addEventListener('pointerdown', this.handleInteraction);
     this.canvas.addEventListener('pointerdown', this.handleUserInterrupt);
+    this.canvas.addEventListener('wheel', this.handleInteraction, { passive: true });
     this.controls.addEventListener('start', this.handleUserInterrupt);
 
+    this.lastInteraction = performance.now();
     this.handleResize();
   }
 
@@ -336,7 +476,17 @@ export class StationExperience {
       .add(OVERVIEW_TARGET);
   }
 
+  private readonly handleInteraction = (): void => {
+    this.lastInteraction = performance.now();
+  };
+
   private readonly handleUserInterrupt = (): void => {
+    this.lastInteraction = performance.now();
+    // 导览中拖拽只暂停讲解，不打断镜头；镜头转场期间拖拽同样先停住
+    if (this.tour?.playing) {
+      this.tour.playing = false;
+      this.hud.setTourPlaying(false);
+    }
     // 对接演示期间拖拽只改变绕飞船的观察角度，跟拍本身不会中断
     if (!this.tween.active) {
       return;
@@ -364,6 +514,8 @@ export class StationExperience {
     );
     this.hud.setOrbit(this.orbit.telemetry);
     this.updateDocking(delta);
+    this.updateTour(delta);
+    this.updateIdleRestore();
 
     if (this.loaded && !this.introPlayed) {
       this.introPlayed = true;
@@ -394,15 +546,6 @@ export class StationExperience {
 
     this.hud.updateLabels(this.camera);
 
-    // 聚焦特写时按相机到注视点的距离合焦，全景态关闭景深
-    if (this.post) {
-      this.post.setDepthOfField(
-        this.focusedId === undefined
-          ? undefined
-          : this.camera.position.distanceTo(this.controls.target),
-      );
-    }
-
     this.post?.render(delta);
   };
 
@@ -428,14 +571,18 @@ export class StationExperience {
   }
 
   private focusOverview(duration: number): void {
-    this.focusedId = undefined;
     this.startTween(this.overviewPosition(), OVERVIEW_TARGET, duration, easeInOutCubic, () => {
-      this.controls.enabled = true;
-      this.controls.autoRotate = this.autoRotateEnabled;
+      this.restoreControls();
     });
   }
 
-  private focusHotspot(id: string): void {
+  /** 转场结束后的统一恢复：导览期间不自动环绕，避免镜头偏离讲解目标。 */
+  private restoreControls(): void {
+    this.controls.enabled = true;
+    this.controls.autoRotate = this.tour === undefined && this.autoRotateEnabled;
+  }
+
+  private focusHotspot(id: string, avoidCard = true, distanceScale = 1): void {
     // 对接演示期间保持对飞船的跟拍，热点聚焦不打断任务镜头
     if (this.docking) {
       return;
@@ -445,7 +592,6 @@ export class StationExperience {
       return;
     }
 
-    this.focusedId = id;
     const target = hotspot.anchor.clone();
     const direction = hotspot.viewFrom
       ? hotspot.viewFrom.clone()
@@ -457,12 +603,16 @@ export class StationExperience {
 
     const position = target
       .clone()
-      .addScaledVector(direction, hotspot.focusDistance * (this.camera.aspect < 0.9 ? 1.25 : 1));
+      .addScaledVector(
+        direction,
+        hotspot.focusDistance * distanceScale * (this.camera.aspect < 0.9 ? 1.25 : 1),
+      );
     position.y += 1.4;
 
     // 信息卡占据左侧屏幕，把注视点向左平移，让被选中的舱段落在卡片右侧的可视区域
+    // 导览镜头不展开纸卡，保持画面居中，所以不做这项避让
     const cardElement = document.querySelector<HTMLElement>('#module-card');
-    const cardWidth = cardElement?.getBoundingClientRect().width ?? 0;
+    const cardWidth = avoidCard ? (cardElement?.getBoundingClientRect().width ?? 0) : 0;
     if (cardWidth > 0) {
       const viewportWidth = window.innerWidth;
       const halfScreen =
@@ -485,8 +635,7 @@ export class StationExperience {
     }
 
     this.startTween(position, target, 1.6, easeInOutCubic, () => {
-      this.controls.enabled = true;
-      this.controls.autoRotate = this.autoRotateEnabled;
+      this.restoreControls();
     });
   }
 
@@ -505,63 +654,77 @@ export class StationExperience {
       return;
     }
 
+    if (this.tour) {
+      this.exitTour();
+    }
+
     const vehicle: 'shenzhou' | 'tianzhou' = this.dockSequence % 2 === 0 ? 'shenzhou' : 'tianzhou';
     this.dockSequence += 1;
 
     this.tween.active = false;
     this.controls.enabled = true;
     this.controls.autoRotate = false;
-    this.focusedId = undefined;
     this.hud.dismissCard();
-    this.hud.beginMission(vehicle === 'shenzhou' ? '神舟载人飞船' : '天舟货运飞船');
+    this.hud.beginMission(
+      vehicle === 'shenzhou' ? '神舟载人飞船' : '天舟货运飞船',
+      DOCKING_STAGES.map(({ name, desc }) => ({ name, desc })),
+    );
     station.setShipSeparation(vehicle, 0);
 
+    this.speedIndex = 0;
+    this.hud.setMissionSpeed(this.speedSteps[this.speedIndex]!);
     this.docking = {
       vehicle,
       elapsed: 0,
       enterOffset: this.camera.position.clone().sub(this.controls.target),
       blend: 0,
+      paused: false,
+      speed: 1,
     };
     // 跟拍期间滚轮缩放应围绕飞船而非光标，否则缩放会把注视点从飞船身上扯开
     this.controls.zoomToCursor = false;
   }
 
-  private updateDocking(delta: number): void {
+  private updateDocking(rawDelta: number): void {
     const state = this.docking;
     const station = this.station;
     if (!state || !station) {
       return;
     }
 
-    state.elapsed += delta;
+    // 暂停时保留导演机位的过渡与镜头跟随，但不再推进任务时间
+    if (!state.paused) {
+      state.elapsed += rawDelta * state.speed;
+    }
     const t = state.elapsed;
     let separation = 0;
-    let stage = '分离撤离';
 
     if (t < 4) {
       separation = easeInOutCubic(t / 4) * 120;
     } else if (t < 6) {
       separation = 120;
-      stage = '远距离导引';
     } else if (t < 15) {
       separation = 120 - 90 * easeInOutCubic((t - 6) / 9);
-      stage = '远距离接近';
     } else if (t < 18) {
       separation = 30;
-      stage = '停泊点 · 30 m';
     } else if (t < 25) {
       separation = 30 * (1 - easeInOutCubic((t - 18) / 7));
-      stage = '最终逼近';
-    } else if (t < 26.5) {
-      stage = '接触捕获';
-    } else if (t < 28) {
-      stage = '锁紧完成';
-    } else {
-      stage = '对接完成';
     }
 
+    const stageIndex = Math.max(
+      0,
+      DOCKING_STAGES.findIndex((stage) => t < stage.until),
+    );
+    const stage = DOCKING_STAGES[stageIndex]!;
+
     station.setShipSeparation(state.vehicle, separation);
-    this.hud.updateMission(stage, separation, Math.min(t / 28, 1));
+    this.hud.updateMission(
+      stageIndex,
+      stage.name,
+      stage.desc,
+      separation,
+      Math.min(t / 28, 1),
+    );
 
     if (t >= 28) {
       this.docking = undefined;
@@ -572,6 +735,130 @@ export class StationExperience {
       // 注视点都停在飞船上，结尾必须重新对回构型中心。
       this.focusOverview(1.8);
     }
+  }
+
+  private toggleMissionPause(): void {
+    const state = this.docking;
+    if (!state) {
+      return;
+    }
+    state.paused = !state.paused;
+    this.hud.setMissionPaused(state.paused);
+  }
+
+  private cycleMissionSpeed(): void {
+    const state = this.docking;
+    if (!state) {
+      return;
+    }
+    this.speedIndex = (this.speedIndex + 1) % this.speedSteps.length;
+    const speed = this.speedSteps[this.speedIndex]!;
+    state.speed = speed;
+    this.hud.setMissionSpeed(speed);
+  }
+
+  /** 导览：按“整体 → 逐舱 → 太阳翼/机械臂 → 飞船 → 对接”的顺序自动巡览并循环。 */
+  private toggleTour(): void {
+    if (this.docking) {
+      return;
+    }
+    if (!this.tour) {
+      this.startTour();
+      return;
+    }
+    this.tour.playing = !this.tour.playing;
+    this.hud.setTourPlaying(this.tour.playing);
+  }
+
+  private startTour(): void {
+    if (this.docking) {
+      return;
+    }
+    this.tour = { index: 0, playing: true, elapsed: 0 };
+    this.controls.autoRotate = false;
+    this.hud.dismissCard();
+    this.hud.setTourMode(true);
+    this.hud.setTourPlaying(true);
+    this.lastInteraction = performance.now();
+    this.gotoTourStep(0);
+  }
+
+  private stepTour(direction: number): void {
+    if (!this.tour) {
+      return;
+    }
+    const total = TOUR_STEPS.length;
+    this.tour.index = (this.tour.index + direction + total) % total;
+    this.gotoTourStep(this.tour.index);
+  }
+
+  private gotoTourStep(index: number): void {
+    const tour = this.tour;
+    if (!tour) {
+      return;
+    }
+    const step = TOUR_STEPS[index];
+    if (!step) {
+      return;
+    }
+    tour.index = index;
+    tour.elapsed = 0;
+    this.hud.beginTourStep(index + 1, TOUR_STEPS.length, step.title, step.text);
+    this.hud.setTourPlaying(tour.playing);
+    this.hud.setTourProgress(0);
+    if (step.focusId) {
+      // 导览不展开纸卡，镜头保持居中；比手动聚焦稍远一点，保留舱段整体轮廓
+      this.focusHotspot(step.focusId, false, 1.22);
+    } else {
+      this.focusOverview(1.6);
+    }
+  }
+
+  private updateTour(delta: number): void {
+    const tour = this.tour;
+    if (!tour || this.docking) {
+      return;
+    }
+    // 镜头转场期间不计入停留时间，避免还没到位就切下一镜
+    if (this.tween.active) {
+      this.hud.setTourProgress(0);
+      return;
+    }
+    if (!tour.playing) {
+      return;
+    }
+    tour.elapsed += delta;
+    const step = TOUR_STEPS[tour.index];
+    if (!step) {
+      return;
+    }
+    this.hud.setTourProgress(Math.min(tour.elapsed / step.hold, 1));
+    if (tour.elapsed >= step.hold) {
+      this.gotoTourStep((tour.index + 1) % TOUR_STEPS.length);
+    }
+  }
+
+  private exitTour(): void {
+    if (!this.tour) {
+      return;
+    }
+    this.tour = undefined;
+    this.hud.setTourMode(false);
+    this.lastInteraction = performance.now();
+    this.focusOverview(1.6);
+  }
+
+  /** 无人操作一段时间后回到全景，展馆场景不会停在某个局部特写上。 */
+  private updateIdleRestore(): void {
+    if (!this.loaded || this.docking || this.tour || this.tween.active) {
+      return;
+    }
+    if (performance.now() - this.lastInteraction < this.idleTimeout) {
+      return;
+    }
+    this.lastInteraction = performance.now();
+    this.hud.dismissCard();
+    this.focusOverview(2.4);
   }
 
   private updateDirector(delta: number): void {
@@ -648,7 +935,9 @@ export class StationExperience {
     cancelAnimationFrame(this.animationFrame);
     window.clearTimeout(this.loadFallback);
     window.removeEventListener('resize', this.handleResize);
+    document.removeEventListener('pointerdown', this.handleInteraction);
     this.canvas.removeEventListener('pointerdown', this.handleUserInterrupt);
+    this.canvas.removeEventListener('wheel', this.handleInteraction);
     this.controls.removeEventListener('start', this.handleUserInterrupt);
     this.controls.dispose();
     this.timer.dispose();

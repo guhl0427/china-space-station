@@ -92,8 +92,7 @@
         <footer class="telemetry__foot">
           <span class="telemetry__pulse" aria-hidden="true"></span>
           UTC <b id="utc-clock">--:--:--</b>
-          <span>·</span>
-          公开轨道参数推算
+          <button class="telemetry__link" type="button" data-dossier-open>尺度与数据</button>
         </footer>
       </aside>
 
@@ -116,6 +115,7 @@
         </p>
         <h2 id="card-title"></h2>
         <p class="module-card__desc" id="card-desc"></p>
+        <dl class="module-card__narrative" id="card-narrative"></dl>
         <dl class="module-card__specs" id="card-specs"></dl>
         <div class="module-card__stamp" aria-hidden="true">
           <b>中国航天</b><i>CMSA</i>
@@ -132,6 +132,12 @@
           <span id="mission-distance">0.0 m</span>
         </div>
         <div class="mission__bar" aria-hidden="true"><i id="mission-progress"></i></div>
+        <div class="mission__timeline" id="mission-timeline" aria-hidden="true"></div>
+        <p class="mission__desc" id="mission-desc"></p>
+        <div class="mission__controls">
+          <button class="mission__btn" type="button" id="mission-toggle">暂停</button>
+          <button class="mission__btn" type="button" id="mission-speed">×1</button>
+        </div>
         <p class="mission__hint">自动交会对接演示 · 拖拽画面可自由观察</p>
       </aside>
 
@@ -144,14 +150,95 @@
         </button>
         <button class="controls__btn" type="button" data-action="warp">时间 ×1</button>
         <button class="controls__btn" type="button" data-action="dock">对接演示</button>
+        <button class="controls__btn" type="button" data-action="tour">导览</button>
         <button class="controls__btn" type="button" data-action="reset">重置视角</button>
       </nav>
+
+      <section id="tour" class="tour" aria-live="polite" aria-hidden="true">
+        <header class="tour__head">
+          <span class="tour__eyebrow">导览 · GUIDED TOUR</span>
+          <span class="tour__counter" id="tour-counter">01 / 08</span>
+        </header>
+        <h2 class="tour__title" id="tour-title"></h2>
+        <p class="tour__text" id="tour-text"></p>
+        <div class="tour__bar" aria-hidden="true"><i id="tour-progress"></i></div>
+        <div class="tour__actions">
+          <button class="tour__btn" type="button" data-tour="prev">上一镜</button>
+          <button class="tour__btn" type="button" data-tour="toggle" id="tour-toggle">暂停</button>
+          <button class="tour__btn" type="button" data-tour="next">下一镜</button>
+          <button class="tour__btn tour__btn--exit" type="button" data-tour="exit">退出导览</button>
+        </div>
+      </section>
+
+      <section id="dossier" class="dossier" aria-hidden="true" aria-label="尺度对照与数据说明">
+        <button class="dossier__close" id="dossier-close" type="button" aria-label="关闭说明">
+          <span></span><span></span>
+        </button>
+        <header class="dossier__head">
+          <span>尺度对照</span>
+          <span class="dossier__en">SCALE &amp; SOURCES</span>
+        </header>
+        <p class="dossier__lead">按 1 场景单位 = 1 米等比绘制。现实里很难直观感受“55 米”，把它和熟悉的东西放在一起就有了参照。</p>
+        <div class="scale">
+          <div class="scale__row scale__row--hero">
+            <span class="scale__name">天宫全站</span>
+            <span class="scale__track"><i style="width: 100%"></i></span>
+            <span class="scale__value">≈ 55 m</span>
+          </div>
+          <div class="scale__row">
+            <span class="scale__name">波音 737-800</span>
+            <span class="scale__track"><i style="width: 71.8%"></i></span>
+            <span class="scale__value">39.5 m</span>
+          </div>
+          <div class="scale__row">
+            <span class="scale__name">篮球场</span>
+            <span class="scale__track"><i style="width: 50.9%"></i></span>
+            <span class="scale__value">28 m</span>
+          </div>
+          <div class="scale__row">
+            <span class="scale__name">问天 / 梦天舱</span>
+            <span class="scale__track"><i style="width: 32.5%"></i></span>
+            <span class="scale__value">17.9 m</span>
+          </div>
+          <div class="scale__row">
+            <span class="scale__name">天和核心舱</span>
+            <span class="scale__track"><i style="width: 30.2%"></i></span>
+            <span class="scale__value">16.6 m</span>
+          </div>
+          <div class="scale__row">
+            <span class="scale__name">成年人</span>
+            <span class="scale__track"><i style="width: 3.3%"></i></span>
+            <span class="scale__value">1.8 m</span>
+          </div>
+        </div>
+        <dl class="dossier__notes">
+          <div>
+            <dt>尺寸口径</dt>
+            <dd>舱段长度、直径与翼展依据中国载人航天工程办公室、中国航天科技集团公开资料整理，模型按 1 单位 = 1 米搭建。</dd>
+          </div>
+          <div>
+            <dt>构型口径</dt>
+            <dd>采用 2022 年 11 月三舱 T 字基本构型。神舟、天舟的停靠位置为典型状态示意，不代表某一时刻的真实在轨状态。</dd>
+          </div>
+          <div>
+            <dt>轨道口径</dt>
+            <dd>高度、速度、倾角与星下点由公开轨道根数推算，用于科普演示，不是实时测控数据；在轨天数自 2021-04-29 天和核心舱发射起算。</dd>
+          </div>
+          <div>
+            <dt>演示口径</dt>
+            <dd>交会对接的时间与距离经过压缩，阶段划分参考公开任务流程，仅用于说明过程，不对应真实飞行时序。</dd>
+          </div>
+        </dl>
+      </section>
+
+      <div class="touch-hint" id="touch-hint" aria-hidden="true">单指拖动旋转 · 双指捏合缩放</div>
 
       <nav class="index" aria-label="舱段索引">
         <div class="index__head">
           <span>舱段索引</span>
           <span class="index__en">MODULE INDEX / 07</span>
           <span class="index__hint">拖拽环绕 · 滚轮缩放 · 点击编号查看舱段</span>
+          <button class="index__link" type="button" data-dossier-open>尺度与数据说明</button>
           <span class="index__ticker" aria-hidden="true">
             <span>ALT <b id="ticker-altitude">389.2</b><i>km</i></span>
             <span>VEL <b id="ticker-velocity">7.68</b><i>km/s</i></span>

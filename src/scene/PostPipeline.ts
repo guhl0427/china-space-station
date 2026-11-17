@@ -4,7 +4,6 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 
 const FINAL_SHADER = {
   uniforms: {
@@ -47,7 +46,6 @@ const FINAL_SHADER = {
 export class PostPipeline {
   readonly composer: EffectComposer;
   private readonly finalPass: ShaderPass;
-  private readonly bokeh: BokehPass;
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -67,31 +65,12 @@ export class PostPipeline {
 
     this.composer.addPass(new RenderPass(scene, camera));
 
-    // 景深：只在聚焦特写时启用，用极小的光圈量把前后景轻轻推虚，
-    // 避免相邻舱段在画面边缘与主体争抢注意力。全景态关闭以省掉一次场景重绘。
-    this.bokeh = new BokehPass(scene, camera, { focus: 60, aperture: 0.00038, maxblur: 0.0085 });
-    this.bokeh.enabled = false;
-    this.composer.addPass(this.bokeh);
-
     const bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.14, 0.3, 1.22);
     this.composer.addPass(bloom);
     this.composer.addPass(new OutputPass());
 
     this.finalPass = new ShaderPass(FINAL_SHADER);
     this.composer.addPass(this.finalPass);
-  }
-
-  /** 聚焦时传入相机到注视点的距离；传 undefined 关闭景深。 */
-  setDepthOfField(focus: number | undefined): void {
-    if (focus === undefined) {
-      if (this.bokeh.enabled) {
-        this.bokeh.enabled = false;
-      }
-      return;
-    }
-    this.bokeh.enabled = true;
-    const uniforms = this.bokeh.uniforms as { focus: { value: number } };
-    uniforms.focus.value = focus;
   }
 
   setSize(width: number, height: number, pixelRatio: number): void {

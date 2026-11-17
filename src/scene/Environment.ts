@@ -43,11 +43,18 @@ const EARTH_FRAGMENT = /* glsl */ `
     dayColor = mix(vec3(dot(dayColor, vec3(0.299, 0.587, 0.114))), dayColor, 0.92);
     vec3 nightColor = texture2D(uNightMap, vUv).rgb;
 
-    // 云层：贴图为白色 RGB + 透明度蒙版
+    // 云层：贴图为白色 RGB + 透明度蒙版。
+    // 覆盖度之外再叠三层不同尺度的采样补足高频细节：放大时云边仍然清晰，
+    // 缩小时这些高频会被 mipmap 自动抹平，不会出现闪烁。
     vec2 cloudUv = vUv + vec2(uTime * 0.00035, 0.0);
-    float cloud = texture2D(uCloudMap, cloudUv).a;
-    float cloudDetail = texture2D(uCloudMap, cloudUv * vec2(2.6, 1.9) - vec2(0.13, 0.07)).a;
-    cloud = clamp(cloud + (cloudDetail - 0.5) * 0.22, 0.0, 1.0);
+    float cover = texture2D(uCloudMap, cloudUv).a;
+    float detailA = texture2D(uCloudMap, cloudUv * 3.6 + vec2(0.28, 0.41)).a;
+    float detailB = texture2D(uCloudMap, cloudUv * 9.2 - vec2(0.17, 0.63)).a;
+    float detailC = texture2D(uCloudMap, cloudUv * 22.0 + vec2(0.61, 0.13)).a;
+    float cloudDetail = detailA * 0.46 + detailB * 0.34 + detailC * 0.2;
+    // 细节只作用在云体边缘，云心保持厚实，避免整片云被打成噪点
+    float cloudEdge = smoothstep(0.1, 0.5, cover) * (1.0 - smoothstep(0.72, 0.96, cover));
+    float cloud = clamp(cover + (cloudDetail - 0.5) * (0.16 + cloudEdge * 0.44), 0.0, 1.0);
     float cloudShadow = texture2D(uCloudMap, cloudUv - vec2(0.0018, 0.0)).a;
     dayColor *= 1.0 - cloudShadow * 0.22;
 
@@ -64,8 +71,10 @@ const EARTH_FRAGMENT = /* glsl */ `
     vec3 surface = dayColor * (0.16 + 0.86 * daylight) * horizonTint * 1.12;
     surface += specular * 0.8;
 
-    vec3 cloudLit = vec3(0.94, 0.96, 1.0) * (0.02 + daylight * 0.78) * horizonTint;
-    surface = mix(surface, cloudLit, cloud * 0.72);
+    // 云体内部按细节明暗拉开层次，避免大片白雾把地表细节抹平
+    vec3 cloudLit =
+      vec3(0.94, 0.96, 1.0) * (0.02 + daylight * 0.78) * horizonTint * (0.86 + cloudDetail * 0.3);
+    surface = mix(surface, cloudLit, cloud * 0.68);
 
     vec3 cityLights = nightColor * (1.0 - daylight) * 1.5;
     surface += cityLights;

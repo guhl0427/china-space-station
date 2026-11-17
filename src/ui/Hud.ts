@@ -2,12 +2,23 @@ import * as THREE from 'three';
 import type { OrbitTelemetry } from '../orbit/OrbitSimulation';
 import type { Hotspot, Station } from '../station/Station';
 
+export interface MissionStageInfo {
+  name: string;
+  desc: string;
+}
+
 export interface HudCallbacks {
   onAutoRotate: (enabled: boolean) => void;
   onResetView: () => void;
   onFocus: (id: string) => void;
   onCycleWarp: () => void;
   onStartDocking: () => void;
+  onTourToggle: () => void;
+  onTourPrev: () => void;
+  onTourNext: () => void;
+  onTourExit: () => void;
+  onMissionToggle: () => void;
+  onMissionSpeed: () => void;
 }
 
 function requireElement<T extends Element>(selector: string): T {
@@ -52,7 +63,21 @@ export class Hud {
   private readonly missionStage = requireElement<HTMLElement>('#mission-stage');
   private readonly missionDistance = requireElement<HTMLElement>('#mission-distance');
   private readonly missionProgress = requireElement<HTMLElement>('#mission-progress');
+  private readonly missionTimeline = requireElement<HTMLElement>('#mission-timeline');
+  private readonly missionDesc = requireElement<HTMLElement>('#mission-desc');
+  private readonly missionToggle = requireElement<HTMLButtonElement>('#mission-toggle');
+  private readonly missionSpeed = requireElement<HTMLButtonElement>('#mission-speed');
   private readonly controls = requireElement<HTMLElement>('.controls');
+  private readonly tour = requireElement<HTMLElement>('#tour');
+  private readonly tourCounter = requireElement<HTMLElement>('#tour-counter');
+  private readonly tourTitle = requireElement<HTMLElement>('#tour-title');
+  private readonly tourText = requireElement<HTMLElement>('#tour-text');
+  private readonly tourProgress = requireElement<HTMLElement>('#tour-progress');
+  private readonly tourToggle = requireElement<HTMLButtonElement>('#tour-toggle');
+  private readonly tourButton = requireElement<HTMLButtonElement>('[data-action="tour"]');
+  private readonly dossier = requireElement<HTMLElement>('#dossier');
+  private readonly touchHint = requireElement<HTMLElement>('#touch-hint');
+  private readonly cardNarrative = requireElement<HTMLElement>('#card-narrative');
 
   private readonly buttons = new Map<string, HTMLButtonElement>();
   private readonly indexItems = new Map<string, HTMLButtonElement>();
@@ -67,6 +92,9 @@ export class Hud {
   private labelsVisible = true;
   private activeId: string | undefined;
   private dockingMode = false;
+  private tourMode = false;
+  private missionTicks: HTMLElement[] = [];
+  private missionStageIndex = -1;
   private lastOrbitReadout = 0;
 
   constructor(private readonly callbacks: HudCallbacks) {
@@ -96,11 +124,51 @@ export class Hud {
         this.callbacks.onCycleWarp();
       } else if (action === 'dock') {
         this.callbacks.onStartDocking();
+      } else if (action === 'tour') {
+        this.callbacks.onTourToggle();
       } else if (action === 'reset') {
         this.clearSelection();
         this.callbacks.onResetView();
       }
     });
+
+    this.tour.addEventListener('click', (event) => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-tour]');
+      if (!button) {
+        return;
+      }
+      const action = button.dataset.tour;
+      if (action === 'prev') {
+        this.callbacks.onTourPrev();
+      } else if (action === 'next') {
+        this.callbacks.onTourNext();
+      } else if (action === 'toggle') {
+        this.callbacks.onTourToggle();
+      } else if (action === 'exit') {
+        this.callbacks.onTourExit();
+      }
+    });
+
+    this.missionToggle.addEventListener('click', () => this.callbacks.onMissionToggle());
+    this.missionSpeed.addEventListener('click', () => this.callbacks.onMissionSpeed());
+
+    for (const trigger of document.querySelectorAll<HTMLButtonElement>('[data-dossier-open]')) {
+      trigger.addEventListener('click', () => this.setDossierOpen(true));
+    }
+    requireElement<HTMLButtonElement>('#dossier-close').addEventListener('click', () => {
+      this.setDossierOpen(false);
+    });
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        this.setDossierOpen(false);
+      }
+    });
+
+    this.app.addEventListener(
+      'pointerdown',
+      () => this.touchHint.classList.remove('is-visible'),
+      { once: true },
+    );
 
     this.updateMissionDays();
     this.updateClock();
@@ -143,6 +211,9 @@ export class Hud {
       this.labelLines.append(anchor);
       this.anchors.set(hotspot.id, anchor);
 
+      const label = hotspot.short ?? hotspot.title;
+      // 极窄屏每列只有约 50px，五字全称会被省略号截断，用去掉通名的简称
+      const compact = label.replace(/核心舱|实验舱|载人飞船|货运飞船|飞船|货运|柔性|空间/g, '');
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'index__item';
@@ -150,7 +221,8 @@ export class Hud {
       item.dataset.id = hotspot.id;
       item.innerHTML = `
         <span class="index__no">${code}</span>
-        <span class="index__name">${hotspot.short ?? hotspot.title}</span>
+        <span class="index__name index__name--full">${label}</span>
+        <span class="index__name index__name--compact">${compact}</span>
         <span class="index__meta">${hotspot.meta ?? hotspot.en}</span>
       `;
       item.addEventListener('click', () => {
@@ -208,26 +280,102 @@ export class Hud {
   }
 
   /** 对接任务面板：开始、逐阶段刷新、结束。 */
-  beginMission(vehicle: string): void {
+  beginMission(vehicle: string, stages: MissionStageInfo[]): void {
     this.missionVehicle.textContent = vehicle;
-    this.missionStage.textContent = '分离撤离';
+    this.missionStage.textContent = stages[0]?.name ?? '分离撤离';
     this.missionDistance.textContent = '0.0 m';
     this.missionProgress.style.width = '0%';
+    this.missionDesc.textContent = stages[0]?.desc ?? '';
     this.mission.classList.add('is-open');
     this.mission.setAttribute('aria-hidden', 'false');
+    this.mission.classList.remove('is-paused');
+    this.missionToggle.textContent = '暂停';
+    this.missionSpeed.textContent = '×1';
+    this.missionStageIndex = -1;
+
+    this.missionTicks = stages.map((stage, index) => {
+      const tick = document.createElement('span');
+      tick.className = 'mission__tick';
+      tick.title = `${pad2(index + 1)} ${stage.name}`;
+      return tick;
+    });
+    this.missionTimeline.replaceChildren(...this.missionTicks);
+
     this.setDockingMode(true);
   }
 
-  updateMission(stage: string, distance: number, progress: number): void {
+  updateMission(
+    stageIndex: number,
+    stage: string,
+    desc: string,
+    distance: number,
+    progress: number,
+  ): void {
     this.missionStage.textContent = stage;
     this.missionDistance.textContent = `${distance.toFixed(1)} m`;
     this.missionProgress.style.width = `${Math.round(progress * 100)}%`;
+
+    if (stageIndex !== this.missionStageIndex) {
+      this.missionStageIndex = stageIndex;
+      this.missionDesc.textContent = desc;
+      this.missionTicks.forEach((tick, index) => {
+        tick.classList.toggle('is-done', index < stageIndex);
+        tick.classList.toggle('is-current', index === stageIndex);
+      });
+    }
+  }
+
+  setMissionPaused(paused: boolean): void {
+    this.mission.classList.toggle('is-paused', paused);
+    this.missionToggle.textContent = paused ? '继续' : '暂停';
+  }
+
+  setMissionSpeed(speed: number): void {
+    this.missionSpeed.textContent = `×${speed}`;
   }
 
   endMission(): void {
     this.mission.classList.remove('is-open');
     this.mission.setAttribute('aria-hidden', 'true');
+    this.mission.classList.remove('is-paused');
     this.setDockingMode(false);
+  }
+
+  /** 导览面板：逐镜刷新标题、字幕与进度，并同步播放状态。 */
+  setTourMode(active: boolean): void {
+    this.tourMode = active;
+    this.app.classList.toggle('app-is-touring', active);
+    this.tour.classList.toggle('is-open', active);
+    this.tour.setAttribute('aria-hidden', String(!active));
+    this.tourButton.classList.toggle('is-active', active);
+    this.tourButton.setAttribute('aria-pressed', String(active));
+    if (active) {
+      this.clearSelection();
+      this.hideLabels();
+    } else {
+      this.tourProgress.style.width = '0%';
+    }
+  }
+
+  beginTourStep(index: number, total: number, title: string, text: string): void {
+    this.tourCounter.textContent = `${pad2(index)} / ${pad2(total)}`;
+    this.tourTitle.textContent = title;
+    this.tourText.textContent = text;
+    this.tourProgress.style.width = '0%';
+  }
+
+  setTourProgress(progress: number): void {
+    this.tourProgress.style.width = `${Math.round(progress * 100)}%`;
+  }
+
+  setTourPlaying(playing: boolean): void {
+    this.tourToggle.textContent = playing ? '暂停' : '继续';
+    this.tour.classList.toggle('is-paused', !playing);
+  }
+
+  private setDossierOpen(open: boolean): void {
+    this.dossier.classList.toggle('is-open', open);
+    this.dossier.setAttribute('aria-hidden', String(!open));
   }
 
   dismissCard(): void {
@@ -237,9 +385,13 @@ export class Hud {
   /** 对接演示期间隐藏舱段标注，避免引线指向已经离开端口的飞船。 */
   private setDockingMode(active: boolean): void {
     this.dockingMode = active;
-    if (!active) {
-      return;
+    if (active) {
+      this.hideLabels();
     }
+  }
+
+  /** 对接与导览期间统一清空标注和引线，避免画面里留下无主折线。 */
+  private hideLabels(): void {
     for (const button of this.buttons.values()) {
       button.classList.remove('is-visible');
     }
@@ -275,6 +427,12 @@ export class Hud {
     window.setTimeout(() => {
       this.loader.classList.add('is-done');
       this.app.classList.add('app-is-ready');
+
+      // 触摸提示等场景真正露出后再出现，否则会被加载页整个吃掉展示时间
+      if (window.matchMedia('(hover: none)').matches) {
+        window.setTimeout(() => this.touchHint.classList.add('is-visible'), 900);
+        window.setTimeout(() => this.touchHint.classList.remove('is-visible'), 8600);
+      }
     }, 460);
   }
 
@@ -287,7 +445,7 @@ export class Hud {
   }
 
   updateLabels(camera: THREE.PerspectiveCamera): void {
-    if (this.dockingMode) {
+    if (this.dockingMode || this.tourMode) {
       return;
     }
 
@@ -469,6 +627,16 @@ export class Hud {
     this.cardTitle.textContent = hotspot.info.title;
     this.cardEn.textContent = hotspot.info.en;
     this.cardDesc.textContent = hotspot.info.description;
+    this.cardNarrative.innerHTML = [
+      { label: '它是什么', text: hotspot.info.narrative.what },
+      { label: '为什么这样设计', text: hotspot.info.narrative.why },
+      { label: '观察要点', text: hotspot.info.narrative.how },
+    ]
+      .map(
+        (item) =>
+          `<div class="module-card__section"><dt>${item.label}</dt><dd>${item.text}</dd></div>`,
+      )
+      .join('');
     this.cardSpecs.innerHTML = hotspot.info.specs
       .map((spec) => `<div><dt>${spec.label}</dt><dd>${spec.value}</dd></div>`)
       .join('');
