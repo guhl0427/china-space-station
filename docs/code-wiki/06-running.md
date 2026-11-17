@@ -135,7 +135,7 @@ ESLint（`eslint.config.js`）：`@eslint/js` recommended + `typescript-eslint` 
 | 加载兜底 | `start()` 设置 12 s 定时器，超时强制 `loaded = true`，避免贴图异常时卡在加载页 |
 | 首帧预热 | `initialize()` 末尾执行 `post.render(0)`，在加载层仍遮挡时完成一次完整后期渲染，减少入场卡顿 |
 | 入场 | 3.4 s 推镜；`prefers-reduced-motion: reduce` 时跳过动画直接落位，且默认关闭自动环绕 |
-| 时间倍速 | 默认 ×1（真实时间）；`×60` 约 1.5 s 一圈轨道，`×600` 用于快速观察地影与光照变化 |
+| 时间倍速 | 默认 ×1（真实时间）；`×60` 约 92.6 s 一圈轨道（约 1.5 分钟），`×600` 约 9 s 一圈，用于快速观察地影与光照变化 |
 | 空闲回全景 | 120 s 无交互（`document pointerdown`、`wheel`、`controls start` 都算交互）关闭纸卡并回全景 |
 | 视口变化 | 宽高比跨过 0.9 / 0.65 时自动切换 fov 并重置构图（仅在非补间状态） |
 | 移动端 | 触摸提示 0.9 s 后出现、8.6 s 后消失；窄屏 fov 54 且全景机位外推 1.5 倍 |

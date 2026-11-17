@@ -371,6 +371,12 @@ button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+.telemetry__disclaimer {
+  color: var(--bone-faint);
+  opacity: 0.72;
+  letter-spacing: 0.1em;
+}
+
 .telemetry__pulse {
   width: 5px;
   height: 5px;

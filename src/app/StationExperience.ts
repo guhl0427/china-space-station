@@ -520,7 +520,10 @@ export class StationExperience {
       this.elapsed,
       this.orbit.sunScene,
       this.orbit.sunRadiance,
-      this.orbit.groundRotation,
+      {
+        latitude: this.orbit.telemetry.latitude,
+        longitude: this.orbit.telemetry.longitude,
+      },
     );
     this.hud.setOrbit(this.orbit.telemetry);
     this.updateDocking(delta);

@@ -7,8 +7,6 @@ const RAD = 180 / Math.PI;
 const EARTH_RADIUS_KM = 6371;
 const EARTH_MU = 398600.4418;
 const EARTH_J2 = 1.08262668e-3;
-/** 地球自转角速度（弧度/秒），用于星下点经度推算。 */
-const EARTH_SPIN = 7.292115e-5;
 const ALTITUDE_KM = 389.2;
 const INCLINATION = 41.5 * DEG;
 const ECCENTRICITY = 0.00008;
@@ -93,8 +91,6 @@ export class OrbitSimulation {
   private longitudeValue = 0;
   private altitudeValue = ALTITUDE_KM;
   private velocityValue = 7.68;
-  /** 站下地面相对站体的累计转角，驱动地球贴图转动。 */
-  private groundAngle = 0;
 
   private readonly position = new THREE.Vector3();
   private readonly velocity = new THREE.Vector3();
@@ -189,8 +185,6 @@ export class OrbitSimulation {
     const step = deltaSeconds * warp;
     this.elapsedSeconds += step;
     this.propagate(this.elapsedSeconds);
-    // 站下地面相对站体的转角 ≈ 轨道角速度 - 地球自转，一个轨道约转一圈
-    this.groundAngle += (this.meanMotion - EARTH_SPIN) * step;
   }
 
   private propagate(elapsed: number): void {
@@ -301,10 +295,6 @@ export class OrbitSimulation {
 
   get sunlit(): boolean {
     return this.sunlitValue > 0.5;
-  }
-
-  get groundRotation(): number {
-    return this.groundAngle;
   }
 
   get sunRadiance(): number {

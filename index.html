@@ -53,8 +53,8 @@
 
       <aside class="telemetry" aria-label="在轨遥测数据">
         <header class="telemetry__head">
-          <span>在轨状态</span>
-          <span class="telemetry__en">LIVE TELEMETRY</span>
+          <span>在轨状态 · 仿真</span>
+          <span class="telemetry__en">SIMULATED TELEMETRY</span>
         </header>
         <dl class="telemetry__list">
           <div class="telemetry__row">
@@ -92,6 +92,7 @@
         <footer class="telemetry__foot">
           <span class="telemetry__pulse" aria-hidden="true"></span>
           UTC <b id="utc-clock">--:--:--</b>
+          <span class="telemetry__disclaimer">非实时测控数据</span>
           <button class="telemetry__link" type="button" data-dossier-open>尺度与数据</button>
         </footer>
       </aside>
@@ -179,7 +180,7 @@
           <span>尺度对照</span>
           <span class="dossier__en">SCALE &amp; SOURCES</span>
         </header>
-        <p class="dossier__lead">按 1 场景单位 = 1 米等比绘制。现实里很难直观感受“55 米”，把它和熟悉的东西放在一起就有了参照。</p>
+        <p class="dossier__lead">站体按 1 场景单位 = 1 米等比搭建；地球为保留构图按约 1/1000 缩放，不参与尺寸比较。现实里很难直观感受“55 米”，把它和熟悉的东西放在一起就有了参照。</p>
         <div class="scale">
           <div class="scale__row scale__row--hero">
             <span class="scale__name">天宫全站</span>
@@ -215,7 +216,7 @@
         <dl class="dossier__notes">
           <div>
             <dt>尺寸口径</dt>
-            <dd>舱段长度、直径与翼展依据中国载人航天工程办公室、中国航天科技集团公开资料整理，模型按 1 单位 = 1 米搭建。</dd>
+            <dd>舱段长度、直径与翼展依据中国载人航天工程办公室、中国航天科技集团公开资料整理，站体按 1 单位 = 1 米搭建；神舟、天舟按公开总长与最大直径校准。地球为构图需要按约 1/1000 缩放。</dd>
           </div>
           <div>
             <dt>构型口径</dt>

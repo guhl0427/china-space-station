@@ -208,7 +208,7 @@ interface OrbitTelemetry {
 
 ### 3.5 数值约定
 
-- 轨道周期约 92 min（389.2 km 近圆），`warp = 60` 时约 1.5 s 走完一圈；
+- 轨道周期约 92.6 min（389.2 km 近圆），`warp = 60` 时约 92.6 s 走完一圈；
 - J2 节点进动率由 `raanRate = −1.5·n·J2·(Re/a)²·cos(i)` 得出，41.5° 倾角下约 −6°/天；
 - 地影判定带半影：`earthAngularRadius ± (0.15°, 0.45°)`。
 

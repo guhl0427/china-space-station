@@ -12,7 +12,7 @@
 
 | 常量 | 值 | 说明 |
 | --- | --- | --- |
-| `EARTH_RADIUS` | `6000` | 场景中的地球半径（非真实比例，服务于构图） |
+| `EARTH_RADIUS` | `6000` | 场景中的地球半径（约 1/1000 构图缩放，仅站体为 1:1，需在文案中披露） |
 | `EARTH_CENTER` | `(0, -6980, -300)` | 地球球心，使地平线落在画面下方 |
 | `EARTH_VERTEX / EARTH_FRAGMENT` | GLSL | 地球表面着色器 |
 | `ATMOSPHERE_VERTEX / ATMOSPHERE_FRAGMENT` | GLSL | 大气边缘散射 |

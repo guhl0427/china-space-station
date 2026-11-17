@@ -119,10 +119,13 @@ const ATMOSPHERE_FRAGMENT = /* glsl */ `
 export class SpaceEnvironment {
   /** 世界坐标下的太阳方向，由轨道解算逐帧驱动。 */
   readonly sunDirection = new THREE.Vector3(0.34, 0.58, 0.74).normalize();
+  /** 对外披露的尺度口径：站体 1:1，地球为构图缩放。 */
+  readonly scaleDisclosure = '地球按约 1/1000 构图缩放，仅站体为 1:1';
   readonly sunLight: THREE.DirectionalLight;
 
   private readonly earthPivot = new THREE.Group();
-  private readonly earthSpinner = new THREE.Group();
+  private readonly subpointLocal = new THREE.Vector3();
+  private readonly nadirDirection = new THREE.Vector3();
   private readonly earthMaterial: THREE.ShaderMaterial;
   private readonly atmosphereMaterial: THREE.ShaderMaterial;
   private readonly sunSprite: THREE.Sprite;
@@ -173,12 +176,9 @@ export class SpaceEnvironment {
     );
     this.earth = earth;
 
-    // 让可见地表落在约 30°N / 100°E 的中低纬度区域，而不是地球极点附近
+    // 地球朝向由星下点逐帧决定，不再使用固定俯仰与初始经度
     this.earthPivot.position.copy(EARTH_CENTER);
-    this.earthPivot.rotation.z = -Math.PI / 3;
-    this.earthSpinner.rotation.y = 1.396;
-    this.earthSpinner.add(earth);
-    this.earthPivot.add(this.earthSpinner);
+    this.earthPivot.add(earth);
     scene.add(this.earthPivot);
 
     this.atmosphereMaterial = new THREE.ShaderMaterial({
@@ -320,21 +320,31 @@ export class SpaceEnvironment {
    * @param elapsed 真实运行秒数，用于云层缓慢漂移
    * @param sunDirection 世界坐标下的太阳方向（由轨道解算给出）
    * @param sunlight 日照系数，0 为地影
-   * @param groundRotation 站下地面的累计转角
+   * @param subpoint 星下点经纬度（度），决定地球朝向
    */
   update(
     elapsed: number,
     sunDirection: THREE.Vector3,
     sunlight: number,
-    groundRotation: number,
+    subpoint: { latitude: number; longitude: number },
   ): void {
     const lit = THREE.MathUtils.clamp(sunlight, 0, 1);
 
     this.sunDirection.copy(sunDirection);
     this.baseDirection.copy(sunDirection);
 
-    // 地球贴图随轨道相对转动，云层另按真实时间慢漂
-    this.earthSpinner.rotation.y = 1.396 + groundRotation;
+    // 把星下点所在的地表点转到“地心指向站体”的方向上：
+    // SphereGeometry 的等距柱状贴图中，经纬度对应的本地单位向量如下。
+    const latitude = THREE.MathUtils.degToRad(subpoint.latitude);
+    const longitude = THREE.MathUtils.degToRad(subpoint.longitude);
+    this.subpointLocal.set(
+      Math.cos(latitude) * Math.cos(longitude),
+      Math.sin(latitude),
+      -Math.cos(latitude) * Math.sin(longitude),
+    );
+    this.nadirDirection.copy(EARTH_CENTER).negate().normalize();
+    this.earthPivot.quaternion.setFromUnitVectors(this.subpointLocal, this.nadirDirection);
+
     this.earthMaterial.uniforms.uTime!.value = elapsed;
     this.earthMaterial.uniforms.uSunDirection!.value.copy(this.sunDirection);
     this.atmosphereMaterial.uniforms.uSunDirection!.value.copy(this.sunDirection);
