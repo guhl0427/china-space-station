@@ -17,7 +17,12 @@ if (!canvas) {
 
 try {
   const experience = new StationExperience(canvas);
-  window.addEventListener('pagehide', () => experience.dispose());
+  window.addEventListener('pagehide', (event) => {
+    // 页面进入 bfcache 时保留实例，返回时可直接复用
+    if (!event.persisted) {
+      experience.dispose();
+    }
+  });
   void experience
     .initialize()
     .then(() => experience.start())

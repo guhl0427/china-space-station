@@ -46,6 +46,8 @@ const FINAL_SHADER = {
 export class PostPipeline {
   readonly composer: EffectComposer;
   private readonly finalPass: ShaderPass;
+  private readonly bloom: UnrealBloomPass;
+  private readonly outputPass: OutputPass;
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -67,7 +69,10 @@ export class PostPipeline {
 
     const bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.14, 0.3, 1.22);
     this.composer.addPass(bloom);
-    this.composer.addPass(new OutputPass());
+    this.bloom = bloom;
+
+    this.outputPass = new OutputPass();
+    this.composer.addPass(this.outputPass);
 
     this.finalPass = new ShaderPass(FINAL_SHADER);
     this.composer.addPass(this.finalPass);
@@ -82,5 +87,12 @@ export class PostPipeline {
   render(delta: number): void {
     this.finalPass.uniforms.uTime!.value += delta;
     this.composer.render(delta);
+  }
+
+  dispose(): void {
+    this.bloom.dispose();
+    this.outputPass.dispose();
+    this.finalPass.dispose();
+    this.composer.dispose();
   }
 }

@@ -19,6 +19,7 @@ export interface HudCallbacks {
   onTourExit: () => void;
   onMissionToggle: () => void;
   onMissionSpeed: () => void;
+  onMissionCancel: () => void;
 }
 
 function requireElement<T extends Element>(selector: string): T {
@@ -67,6 +68,7 @@ export class Hud {
   private readonly missionDesc = requireElement<HTMLElement>('#mission-desc');
   private readonly missionToggle = requireElement<HTMLButtonElement>('#mission-toggle');
   private readonly missionSpeed = requireElement<HTMLButtonElement>('#mission-speed');
+  private readonly missionCancel = requireElement<HTMLButtonElement>('#mission-cancel');
   private readonly controls = requireElement<HTMLElement>('.controls');
   private readonly tour = requireElement<HTMLElement>('#tour');
   private readonly tourCounter = requireElement<HTMLElement>('#tour-counter');
@@ -96,6 +98,8 @@ export class Hud {
   private missionTicks: HTMLElement[] = [];
   private missionStageIndex = -1;
   private lastOrbitReadout = 0;
+  private readonly satelliteTimer: number;
+  private readonly utcTimer: number;
 
   constructor(private readonly callbacks: HudCallbacks) {
     requireElement<HTMLButtonElement>('#module-close').addEventListener('click', () => {
@@ -151,6 +155,7 @@ export class Hud {
 
     this.missionToggle.addEventListener('click', () => this.callbacks.onMissionToggle());
     this.missionSpeed.addEventListener('click', () => this.callbacks.onMissionSpeed());
+    this.missionCancel.addEventListener('click', () => this.callbacks.onMissionCancel());
 
     for (const trigger of document.querySelectorAll<HTMLButtonElement>('[data-dossier-open]')) {
       trigger.addEventListener('click', () => this.setDossierOpen(true));
@@ -158,11 +163,7 @@ export class Hud {
     requireElement<HTMLButtonElement>('#dossier-close').addEventListener('click', () => {
       this.setDossierOpen(false);
     });
-    window.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') {
-        this.setDossierOpen(false);
-      }
-    });
+    window.addEventListener('keydown', this.handleKeydown);
 
     this.app.addEventListener(
       'pointerdown',
@@ -172,8 +173,26 @@ export class Hud {
 
     this.updateMissionDays();
     this.updateClock();
-    window.setInterval(() => this.updateMissionDays(), 60_000);
-    window.setInterval(() => this.updateClock(), 1_000);
+    this.satelliteTimer = window.setInterval(() => this.updateMissionDays(), 60_000);
+    this.utcTimer = window.setInterval(() => this.updateClock(), 1_000);
+  }
+
+  private readonly handleKeydown = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') {
+      this.setDossierOpen(false);
+    }
+  };
+
+  /** 是否有需要用户阅读的浮层；空闲回全景据此让路。 */
+  get isOverlayOpen(): boolean {
+    return this.activeId !== undefined || this.dossier.classList.contains('is-open');
+  }
+
+  dispose(): void {
+    window.clearInterval(this.satelliteTimer);
+    window.clearInterval(this.utcTimer);
+    window.removeEventListener('keydown', this.handleKeydown);
+    window.removeEventListener('resize', this.handleLabelResize);
   }
 
   bindStation(station: Station): void {
@@ -288,6 +307,7 @@ export class Hud {
     this.missionDesc.textContent = stages[0]?.desc ?? '';
     this.mission.classList.add('is-open');
     this.mission.setAttribute('aria-hidden', 'false');
+    this.mission.inert = false;
     this.mission.classList.remove('is-paused');
     this.missionToggle.textContent = '暂停';
     this.missionSpeed.textContent = '×1';
@@ -334,9 +354,22 @@ export class Hud {
     this.missionSpeed.textContent = `×${speed}`;
   }
 
+  /** 对接期间锁住会打断任务的操作入口，结束后恢复。 */
+  setMissionOverlay(active: boolean): void {
+    for (const action of ['dock', 'tour', 'reset'] as const) {
+      const button = this.controls.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);
+      if (button) {
+        button.disabled = active;
+      }
+    }
+    this.labelsLayer.inert = active;
+    this.indexList.inert = active;
+  }
+
   endMission(): void {
     this.mission.classList.remove('is-open');
     this.mission.setAttribute('aria-hidden', 'true');
+    this.mission.inert = true;
     this.mission.classList.remove('is-paused');
     this.setDockingMode(false);
   }

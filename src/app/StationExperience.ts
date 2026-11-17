@@ -307,6 +307,9 @@ export class StationExperience {
       onMissionSpeed: () => {
         this.cycleMissionSpeed();
       },
+      onMissionCancel: () => {
+        this.cancelDocking();
+      },
     });
     this.hud.setWarp(this.warpSteps[this.warpIndex]!);
     this.reportProgress(0.04);
@@ -319,6 +322,7 @@ export class StationExperience {
     window.addEventListener('resize', this.handleResize);
     // 任何界面点击都算一次交互，避免用户在读卡片时被空闲逻辑切回全景
     document.addEventListener('pointerdown', this.handleInteraction);
+    document.addEventListener('keydown', this.handleInteraction);
     this.canvas.addEventListener('pointerdown', this.handleUserInterrupt);
     this.canvas.addEventListener('wheel', this.handleInteraction, { passive: true });
     this.controls.addEventListener('start', this.handleUserInterrupt);
@@ -429,7 +433,13 @@ export class StationExperience {
     this.camera.updateProjectionMatrix();
     this.post?.setSize(width, height, pixelRatio);
 
-    if (fovChanged && this.introPlayed && !this.tween.active) {
+    // 对接、导览、转场或阅读浮层期间不重置镜头：这些状态下相机由各自的状态机接管
+    const busy =
+      this.docking !== undefined ||
+      this.tour !== undefined ||
+      this.tween.active ||
+      this.hud.isOverlayOpen;
+    if (fovChanged && this.introPlayed && !busy) {
       this.camera.position.copy(this.overviewPosition());
       this.controls.target.copy(OVERVIEW_TARGET);
       this.controls.update();
@@ -669,6 +679,7 @@ export class StationExperience {
       vehicle === 'shenzhou' ? '神舟载人飞船' : '天舟货运飞船',
       DOCKING_STAGES.map(({ name, desc }) => ({ name, desc })),
     );
+    this.hud.setMissionOverlay(true);
     station.setShipSeparation(vehicle, 0);
 
     this.speedIndex = 0;
@@ -728,6 +739,7 @@ export class StationExperience {
 
     if (t >= 28) {
       this.docking = undefined;
+      this.hud.setMissionOverlay(false);
       this.hud.endMission();
       this.controls.zoomToCursor = true;
       this.controls.autoRotate = this.autoRotateEnabled;
@@ -755,6 +767,21 @@ export class StationExperience {
     const speed = this.speedSteps[this.speedIndex]!;
     state.speed = speed;
     this.hud.setMissionSpeed(speed);
+  }
+
+  /** 随时中止对接演示：飞船回位、面板关闭、镜头回全景。 */
+  private cancelDocking(): void {
+    const state = this.docking;
+    const station = this.station;
+    if (!state || !station) {
+      return;
+    }
+    station.setShipSeparation(state.vehicle, 0);
+    this.docking = undefined;
+    this.hud.setMissionOverlay(false);
+    this.hud.endMission();
+    this.controls.zoomToCursor = true;
+    this.focusOverview(1.5);
   }
 
   /** 导览：按“整体 → 逐舱 → 太阳翼/机械臂 → 飞船 → 对接”的顺序自动巡览并循环。 */
@@ -856,6 +883,10 @@ export class StationExperience {
     if (performance.now() - this.lastInteraction < this.idleTimeout) {
       return;
     }
+    if (this.hud.isOverlayOpen) {
+      this.lastInteraction = performance.now();
+      return;
+    }
     this.lastInteraction = performance.now();
     this.hud.dismissCard();
     this.focusOverview(2.4);
@@ -936,11 +967,16 @@ export class StationExperience {
     window.clearTimeout(this.loadFallback);
     window.removeEventListener('resize', this.handleResize);
     document.removeEventListener('pointerdown', this.handleInteraction);
+    document.removeEventListener('keydown', this.handleInteraction);
     this.canvas.removeEventListener('pointerdown', this.handleUserInterrupt);
     this.canvas.removeEventListener('wheel', this.handleInteraction);
     this.controls.removeEventListener('start', this.handleUserInterrupt);
     this.controls.dispose();
     this.timer.dispose();
+    this.hud.dispose();
+    this.post?.dispose();
+    this.environment?.dispose();
+    this.station?.dispose();
     this.renderer.dispose();
   }
 }

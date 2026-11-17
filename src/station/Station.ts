@@ -1094,4 +1094,27 @@ export class Station {
 
     this.wingTrackingInitialized = true;
   }
+
+  /** 释放站体自身创建的几何与材质（材质跨网格共享，按引用去重）。 */
+  dispose(): void {
+    const materials = new Set<THREE.Material>();
+    this.root.traverse((child) => {
+      if (!(child instanceof THREE.Mesh) && !(child instanceof THREE.Points)) {
+        return;
+      }
+      child.geometry.dispose();
+      const material = child.material;
+      if (Array.isArray(material)) {
+        for (const entry of material) {
+          materials.add(entry);
+        }
+      } else {
+        materials.add(material);
+      }
+    });
+    for (const material of materials) {
+      material.dispose();
+    }
+    this.animatedWings.length = 0;
+  }
 }

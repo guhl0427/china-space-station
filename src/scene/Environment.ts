@@ -131,6 +131,11 @@ export class SpaceEnvironment {
   private readonly panelFill: THREE.DirectionalLight;
   private readonly hemisphere: THREE.HemisphereLight;
   private readonly baseDirection = new THREE.Vector3();
+  private readonly earth: THREE.Mesh;
+  private readonly atmosphere: THREE.Mesh;
+  private readonly stars: THREE.Group;
+  private readonly iblTexture: THREE.Texture;
+  private readonly textures: THREE.Texture[] = [];
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer, manager: THREE.LoadingManager) {
     scene.background = new THREE.Color(0x010308);
@@ -140,6 +145,7 @@ export class SpaceEnvironment {
       const texture = loader.load(path);
       texture.colorSpace = colorSpace;
       texture.anisotropy = 16;
+      this.textures.push(texture);
       return texture;
     };
 
@@ -165,6 +171,7 @@ export class SpaceEnvironment {
       new THREE.SphereGeometry(EARTH_RADIUS, 160, 96),
       this.earthMaterial,
     );
+    this.earth = earth;
 
     // 让可见地表落在约 30°N / 100°E 的中低纬度区域，而不是地球极点附近
     this.earthPivot.position.copy(EARTH_CENTER);
@@ -191,9 +198,11 @@ export class SpaceEnvironment {
       this.atmosphereMaterial,
     );
     atmosphere.position.copy(EARTH_CENTER);
+    this.atmosphere = atmosphere;
     scene.add(atmosphere);
 
-    scene.add(this.createStars());
+    this.stars = this.createStars();
+    scene.add(this.stars);
 
     this.sunLight = new THREE.DirectionalLight(0xfff2de, 4.2);
     this.sunLight.position.copy(this.sunDirection).multiplyScalar(220);
@@ -233,6 +242,7 @@ export class SpaceEnvironment {
     const environmentTarget = pmrem.fromEquirectangular(environmentTexture);
     scene.environment = environmentTarget.texture;
     scene.environmentIntensity = 0.6;
+    this.iblTexture = environmentTarget.texture;
     environmentTexture.dispose();
     pmrem.dispose();
 
@@ -342,5 +352,25 @@ export class SpaceEnvironment {
 
     const spriteMaterial = this.sunSprite.material as THREE.SpriteMaterial;
     spriteMaterial.opacity = 0.25 + lit * 0.75;
+  }
+
+  dispose(): void {
+    this.earth.geometry.dispose();
+    this.earthMaterial.dispose();
+    this.atmosphere.geometry.dispose();
+    this.atmosphereMaterial.dispose();
+    this.stars.traverse((child) => {
+      if (child instanceof THREE.Points) {
+        child.geometry.dispose();
+        (child.material as THREE.Material).dispose();
+      }
+    });
+    for (const texture of this.textures) {
+      texture.dispose();
+    }
+    this.iblTexture.dispose();
+    const spriteMaterial = this.sunSprite.material as THREE.SpriteMaterial;
+    spriteMaterial.map?.dispose();
+    spriteMaterial.dispose();
   }
 }
