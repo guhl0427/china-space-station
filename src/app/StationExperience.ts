@@ -208,7 +208,8 @@ export class StationExperience {
 
   private elapsed = 0;
   private autoRotateEnabled = true;
-  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private readonly motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  private reducedMotion = this.motionQuery.matches;
   private loaded = false;
   private introPlayed = false;
   private loadFallback = 0;
@@ -334,6 +335,8 @@ export class StationExperience {
     this.canvas.addEventListener('wheel', this.handleInteraction, { passive: true });
     this.canvas.addEventListener('webglcontextlost', this.handleContextLost);
     this.canvas.addEventListener('webglcontextrestored', this.handleContextRestored);
+    this.canvas.addEventListener('keydown', this.handleCanvasKeydown);
+    this.motionQuery.addEventListener('change', this.handleMotionPreferenceChange);
     this.controls.addEventListener('start', this.handleUserInterrupt);
 
     this.lastInteraction = performance.now();
@@ -522,6 +525,62 @@ export class StationExperience {
     this.applyViewportSize();
     this.hud.hideContextLost();
     this.animationFrame = requestAnimationFrame(this.animate);
+  };
+
+  private readonly handleMotionPreferenceChange = (event: MediaQueryListEvent): void => {
+    this.reducedMotion = event.matches;
+    if (event.matches) {
+      this.autoRotateEnabled = false;
+      this.hud.setAutoRotate(false);
+    }
+  };
+
+  /** canvas 聚焦后的键盘控制：方向键旋转、加减号缩放、0 回全景。 */
+  private readonly handleCanvasKeydown = (event: KeyboardEvent): void => {
+    if (this.docking !== undefined || this.tour !== undefined || this.tween.active) {
+      return;
+    }
+
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    const spherical = new THREE.Spherical().setFromVector3(offset);
+    const step = THREE.MathUtils.degToRad(5);
+
+    switch (event.key) {
+      case 'ArrowLeft':
+        spherical.theta += step;
+        break;
+      case 'ArrowRight':
+        spherical.theta -= step;
+        break;
+      case 'ArrowUp':
+        spherical.phi = THREE.MathUtils.clamp(spherical.phi - step * 0.8, 0.12, Math.PI - 0.12);
+        break;
+      case 'ArrowDown':
+        spherical.phi = THREE.MathUtils.clamp(spherical.phi + step * 0.8, 0.12, Math.PI - 0.12);
+        break;
+      case '+':
+      case '=':
+        spherical.radius = THREE.MathUtils.clamp(spherical.radius * 0.9, 16, 210);
+        break;
+      case '-':
+      case '_':
+        spherical.radius = THREE.MathUtils.clamp(spherical.radius / 0.9, 16, 210);
+        break;
+      case '0':
+        this.focusOverview(1.2);
+        this.lastInteraction = performance.now();
+        event.preventDefault();
+        return;
+      default:
+        return;
+    }
+
+    this.camera.position
+      .copy(this.controls.target)
+      .add(new THREE.Vector3().setFromSpherical(spherical));
+    this.controls.update();
+    this.lastInteraction = performance.now();
+    event.preventDefault();
   };
 
   private viewportFov(): number {
@@ -1054,6 +1113,8 @@ export class StationExperience {
     this.canvas.removeEventListener('wheel', this.handleInteraction);
     this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
     this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
+    this.canvas.removeEventListener('keydown', this.handleCanvasKeydown);
+    this.motionQuery.removeEventListener('change', this.handleMotionPreferenceChange);
     this.controls.removeEventListener('start', this.handleUserInterrupt);
     this.controls.dispose();
     this.timer.dispose();

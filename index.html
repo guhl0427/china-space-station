@@ -22,7 +22,11 @@
   </head>
   <body>
     <div id="app">
-      <canvas id="scene" aria-label="中国空间站三维模型，可拖拽旋转、滚轮缩放"></canvas>
+      <canvas
+        id="scene"
+        tabindex="0"
+        aria-label="中国空间站三维模型。可拖拽旋转、滚轮缩放；聚焦后可用方向键旋转、加号减号缩放、数字 0 重置视角"
+      ></canvas>
 
       <div class="atmosphere" aria-hidden="true"></div>
       <div class="grain" aria-hidden="true"></div>
@@ -100,7 +104,15 @@
       <svg id="label-lines" class="label-lines" aria-hidden="true"></svg>
       <div id="labels" class="labels" aria-label="空间站舱段标注"></div>
 
-      <aside id="module-card" class="module-card" aria-live="polite" aria-hidden="true">
+      <aside
+        id="module-card"
+        class="module-card"
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby="card-title"
+        tabindex="-1"
+        aria-hidden="true"
+      >
         <div class="module-card__paper" aria-hidden="true"></div>
         <button
           id="module-close"
@@ -123,7 +135,7 @@
         </div>
       </aside>
 
-      <aside id="mission" class="mission" aria-live="polite" aria-hidden="true">
+      <aside id="mission" class="mission" aria-hidden="true">
         <div class="mission__head">
           <span id="mission-vehicle">神舟载人飞船</span>
           <span class="mission__en">DOCKING SEQUENCE</span>
@@ -142,6 +154,8 @@
         </div>
         <p class="mission__hint">自动交会对接演示 · 拖拽画面可自由观察</p>
       </aside>
+
+      <p id="mission-live" class="sr-only" aria-live="polite"></p>
 
       <nav class="controls" aria-label="视图控制">
         <button class="controls__btn is-active" type="button" data-action="orbit" aria-pressed="true">
@@ -279,6 +293,12 @@
         <p id="error-body">当前浏览器或设备不支持 WebGL 2，请使用最新版 Chrome、Edge 或 Safari 访问。</p>
       </div>
     </div>
+    <noscript>
+      <div class="noscript">
+        本页需要 JavaScript 与 WebGL 2 才能显示三维空间站。中国空间站由天和核心舱、问天实验舱、梦天实验舱构成三舱 T
+        字构型，额定乘组 3 人，轨道高度约 389 km，倾角 41.5°。
+      </div>
+    </noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -37,6 +37,7 @@ export class Hud {
   private readonly labelsLayer = requireElement<HTMLDivElement>('#labels');
   private readonly labelLines = requireElement<SVGSVGElement>('#label-lines');
   private readonly card = requireElement<HTMLElement>('#module-card');
+  private readonly cardClose = requireElement<HTMLButtonElement>('#module-close');
   private readonly cardIndex = requireElement<HTMLElement>('#card-index');
   private readonly cardTitle = requireElement<HTMLElement>('#card-title');
   private readonly cardEn = requireElement<HTMLElement>('#card-en');
@@ -69,6 +70,8 @@ export class Hud {
   private readonly missionToggle = requireElement<HTMLButtonElement>('#mission-toggle');
   private readonly missionSpeed = requireElement<HTMLButtonElement>('#mission-speed');
   private readonly missionCancel = requireElement<HTMLButtonElement>('#mission-cancel');
+  private readonly missionLive = requireElement<HTMLElement>('#mission-live');
+  private previousFocus: HTMLElement | null = null;
   private readonly controls = requireElement<HTMLElement>('.controls');
   private readonly tour = requireElement<HTMLElement>('#tour');
   private readonly tourCounter = requireElement<HTMLElement>('#tour-counter');
@@ -107,8 +110,18 @@ export class Hud {
   private readonly utcTimer: number;
 
   constructor(private readonly callbacks: HudCallbacks) {
-    requireElement<HTMLButtonElement>('#module-close').addEventListener('click', () => {
-      this.clearSelection();
+    this.card.inert = true;
+    this.cardClose.addEventListener('click', () => this.clearSelection());
+
+    // 纸卡是弹层式的阅读区：Escape 关闭，Tab 不逃逸到背后的三维界面
+    this.card.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        this.clearSelection();
+      } else if (event.key === 'Tab') {
+        event.preventDefault();
+        this.cardClose.focus();
+      }
     });
 
     this.controls.addEventListener('click', (event) => {
@@ -129,6 +142,7 @@ export class Hud {
         button.setAttribute('aria-pressed', String(this.labelsVisible));
         this.labelsLayer.classList.toggle('is-off', !this.labelsVisible);
         this.labelLines.classList.toggle('is-off', !this.labelsVisible);
+        this.labelsLayer.inert = !this.labelsVisible;
       } else if (action === 'warp') {
         this.callbacks.onCycleWarp();
       } else if (action === 'dock') {
@@ -241,7 +255,6 @@ export class Hud {
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'index__item';
-      item.setAttribute('role', 'listitem');
       item.dataset.id = hotspot.id;
       item.innerHTML = `
         <span class="index__no">${code}</span>
@@ -317,6 +330,7 @@ export class Hud {
     this.missionToggle.textContent = '暂停';
     this.missionSpeed.textContent = '×1';
     this.missionStageIndex = -1;
+    this.missionLive.textContent = '';
 
     this.missionTicks = stages.map((stage, index) => {
       const tick = document.createElement('span');
@@ -343,6 +357,8 @@ export class Hud {
     if (stageIndex !== this.missionStageIndex) {
       this.missionStageIndex = stageIndex;
       this.missionDesc.textContent = desc;
+      // 只播报阶段变化，距离读数每帧刷新不进 live region
+      this.missionLive.textContent = `${stage}。${desc}`;
       this.missionTicks.forEach((tick, index) => {
         tick.classList.toggle('is-done', index < stageIndex);
         tick.classList.toggle('is-current', index === stageIndex);
@@ -432,6 +448,7 @@ export class Hud {
   private hideLabels(): void {
     for (const button of this.buttons.values()) {
       button.classList.remove('is-visible');
+      this.setLabelFocusable(button, false);
     }
     for (const line of this.lines.values()) {
       line.style.display = 'none';
@@ -548,6 +565,7 @@ export class Hud {
       // 只剩几条无主线的折线指向画面边缘，反而更乱。
       if (this.activeId !== undefined && hotspot.id !== this.activeId) {
         button.classList.remove('is-visible');
+        this.setLabelFocusable(button, false);
         line.style.display = 'none';
         anchorPoint.style.display = 'none';
         continue;
@@ -567,6 +585,7 @@ export class Hud {
 
       if (!inFrame) {
         button.classList.remove('is-visible');
+        this.setLabelFocusable(button, false);
         line.style.display = 'none';
         anchorPoint.style.display = 'none';
         continue;
@@ -576,6 +595,7 @@ export class Hud {
       const anchorY = (-this.projected.y * 0.5 + 0.5) * height;
 
       button.classList.add('is-visible');
+      this.setLabelFocusable(button, true);
       line.style.display = '';
       anchorPoint.style.display = '';
 
@@ -665,9 +685,11 @@ export class Hud {
   }
 
   private select(hotspot: Hotspot): void {
+    this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.activeId = hotspot.id;
     for (const [id, button] of this.buttons) {
       button.classList.toggle('is-active', id === hotspot.id);
+      this.setLabelFocusable(button, id === hotspot.id);
     }
     for (const [id, item] of this.indexItems) {
       item.classList.toggle('is-active', id === hotspot.id);
@@ -692,19 +714,36 @@ export class Hud {
       .join('');
     this.card.classList.add('is-open');
     this.card.setAttribute('aria-hidden', 'false');
+    this.card.inert = false;
     this.app.classList.add('app-is-focused');
+    this.cardClose.focus({ preventScroll: true });
   }
 
   private clearSelection(): void {
+    const hadFocus = this.card.contains(document.activeElement);
     this.activeId = undefined;
     this.card.classList.remove('is-open');
     this.card.setAttribute('aria-hidden', 'true');
+    this.card.inert = true;
     this.app.classList.remove('app-is-focused');
     for (const button of this.buttons.values()) {
       button.classList.remove('is-active');
+      this.setLabelFocusable(button, true);
     }
     for (const item of this.indexItems.values()) {
       item.classList.remove('is-active');
+    }
+    if (hadFocus && this.previousFocus?.isConnected) {
+      this.previousFocus.focus({ preventScroll: true });
+    }
+    this.previousFocus = null;
+  }
+
+  /** 只让可见且当前选中的标注进入 Tab 序列，避免键盘落到隐藏按钮上。 */
+  private setLabelFocusable(button: HTMLButtonElement, focusable: boolean): void {
+    const tabIndex = focusable ? 0 : -1;
+    if (button.tabIndex !== tabIndex) {
+      button.tabIndex = tabIndex;
     }
   }
 
