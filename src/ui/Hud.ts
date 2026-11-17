@@ -92,6 +92,11 @@ export class Hud {
 
   private station: Station | undefined;
   private labelsVisible = true;
+  private readonly masthead = document.querySelector<HTMLElement>('.masthead');
+  private readonly telemetry = document.querySelector<HTMLElement>('.telemetry');
+  private readonly errorPanel = requireElement<HTMLElement>('#error');
+  private readonly errorTitle = requireElement<HTMLElement>('#error-title');
+  private readonly errorBody = requireElement<HTMLElement>('#error-body');
   private activeId: string | undefined;
   private dockingMode = false;
   private tourMode = false;
@@ -471,14 +476,26 @@ export class Hud {
 
   failLoading(): void {
     this.loader.classList.add('is-done');
-    const error = document.querySelector<HTMLElement>('#error');
-    if (error) {
-      error.hidden = false;
-    }
+    this.errorPanel.hidden = false;
+  }
+
+  /** WebGL 上下文丢失：暂停渲染循环并给出可恢复的提示。 */
+  showContextLost(): void {
+    this.loader.classList.add('is-done');
+    this.errorTitle.textContent = '渲染上下文已丢失';
+    this.errorBody.textContent = '正在等待显卡恢复，画面会自动继续；若长时间无响应请刷新页面。';
+    this.errorPanel.hidden = false;
+  }
+
+  hideContextLost(): void {
+    this.errorTitle.textContent = '无法初始化三维场景';
+    this.errorBody.textContent =
+      '当前浏览器或设备不支持 WebGL 2，请使用最新版 Chrome、Edge 或 Safari 访问。';
+    this.errorPanel.hidden = true;
   }
 
   updateLabels(camera: THREE.PerspectiveCamera): void {
-    if (this.dockingMode || this.tourMode) {
+    if (!this.labelsVisible || this.dockingMode || this.tourMode) {
       return;
     }
 
@@ -498,8 +515,8 @@ export class Hud {
     const rightInner = width - edge - columnWidth;
     const bottomLimit = height - 116;
 
-    const masthead = document.querySelector<HTMLElement>('.masthead');
-    const telemetry = document.querySelector<HTMLElement>('.telemetry');
+    const masthead = this.masthead;
+    const telemetry = this.telemetry;
     const mastheadBottom =
       masthead && masthead.offsetParent !== null ? masthead.getBoundingClientRect().bottom : 0;
     const telemetryBottom =

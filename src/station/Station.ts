@@ -27,6 +27,7 @@ import {
 } from './dimensions';
 import { createShenzhou } from './Shenzhou';
 import { createTianzhou } from './Tianzhou';
+import { batchStaticMeshes } from './batchStatic';
 
 export interface Spec {
   label: string;
@@ -856,6 +857,19 @@ export class Station {
         child.receiveShadow = !isDecal;
       }
     });
+
+    // 静态舱体合批：减去大量独立管路、桁架与环件的 draw call。
+    // 柔性翼、机械臂与两艘飞船保留独立对象，动画与对接不受影响。
+    const kept = [
+      ...this.animatedWings.map((entry) => entry.object),
+      this.arm,
+      shenzhou,
+      tianzhou,
+    ];
+    const reduced = batchStaticMeshes(this.root, kept);
+    if (import.meta.env.DEV) {
+      console.info(`静态合批完成，减少 ${reduced} 个 draw call`);
+    }
 
     this.hotspots = [
       {

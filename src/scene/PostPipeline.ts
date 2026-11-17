@@ -46,7 +46,7 @@ const FINAL_SHADER = {
 export class PostPipeline {
   readonly composer: EffectComposer;
   private readonly finalPass: ShaderPass;
-  private readonly bloom: UnrealBloomPass;
+  private readonly bloom: UnrealBloomPass | undefined;
   private readonly outputPass: OutputPass;
 
   constructor(
@@ -55,11 +55,13 @@ export class PostPipeline {
     camera: THREE.Camera,
     width: number,
     height: number,
+    settings: { samples: number; bloom: boolean } = { samples: 4, bloom: true },
   ) {
-    const renderTarget = new THREE.WebGLRenderTarget(width, height, {
-      type: THREE.HalfFloatType,
-      samples: 4,
-    });
+    const targetOptions: THREE.RenderTargetOptions = { type: THREE.HalfFloatType };
+    if (settings.samples > 0) {
+      targetOptions.samples = settings.samples;
+    }
+    const renderTarget = new THREE.WebGLRenderTarget(width, height, targetOptions);
 
     this.composer = new EffectComposer(renderer, renderTarget);
     this.composer.setPixelRatio(renderer.getPixelRatio());
@@ -67,9 +69,11 @@ export class PostPipeline {
 
     this.composer.addPass(new RenderPass(scene, camera));
 
-    const bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.14, 0.3, 1.22);
-    this.composer.addPass(bloom);
-    this.bloom = bloom;
+    if (settings.bloom) {
+      const bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.14, 0.3, 1.22);
+      this.composer.addPass(bloom);
+      this.bloom = bloom;
+    }
 
     this.outputPass = new OutputPass();
     this.composer.addPass(this.outputPass);
@@ -90,7 +94,7 @@ export class PostPipeline {
   }
 
   dispose(): void {
-    this.bloom.dispose();
+    this.bloom?.dispose();
     this.outputPass.dispose();
     this.finalPass.dispose();
     this.composer.dispose();

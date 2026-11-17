@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { OrbitSimulation } from '../orbit/OrbitSimulation';
 import { SpaceEnvironment } from '../scene/Environment';
 import { PostPipeline } from '../scene/PostPipeline';
+import { detectQuality } from '../scene/RenderQuality';
 import { createStationMaterials } from '../scene/materials';
 import { yieldToMain } from '../scene/textures';
 import { Station } from '../station/Station';
@@ -186,6 +187,12 @@ export class StationExperience {
   private station: Station | undefined;
   private environment: SpaceEnvironment | undefined;
   private post: PostPipeline | undefined;
+  private readonly quality = detectQuality();
+  private renderScale = 1;
+  private frameCount = 0;
+  private fpsWindow = 0;
+  private lowFpsWindows = 0;
+  private contextLost = false;
 
   private readonly tween: CameraTween = {
     active: false,
@@ -217,7 +224,7 @@ export class StationExperience {
       alpha: false,
       stencil: false,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(this.quality.pixelRatio);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -325,6 +332,8 @@ export class StationExperience {
     document.addEventListener('keydown', this.handleInteraction);
     this.canvas.addEventListener('pointerdown', this.handleUserInterrupt);
     this.canvas.addEventListener('wheel', this.handleInteraction, { passive: true });
+    this.canvas.addEventListener('webglcontextlost', this.handleContextLost);
+    this.canvas.addEventListener('webglcontextrestored', this.handleContextRestored);
     this.controls.addEventListener('start', this.handleUserInterrupt);
 
     this.lastInteraction = performance.now();
@@ -359,7 +368,12 @@ export class StationExperience {
       return;
     }
 
-    this.environment = new SpaceEnvironment(this.scene, this.renderer, this.manager);
+    this.environment = new SpaceEnvironment(
+      this.scene,
+      this.renderer,
+      this.manager,
+      this.quality.shadowMapSize,
+    );
     this.reportProgress(0.68);
     await yieldToMain();
     if (this.disposed) {
@@ -372,8 +386,9 @@ export class StationExperience {
       this.camera,
       window.innerWidth,
       window.innerHeight,
+      { samples: this.quality.samples, bloom: this.quality.bloom },
     );
-    this.post.setSize(window.innerWidth, window.innerHeight, Math.min(window.devicePixelRatio, 2));
+    this.applyViewportSize();
     this.reportProgress(0.78);
     await yieldToMain();
     if (this.disposed) {
@@ -421,17 +436,14 @@ export class StationExperience {
   private readonly handleResize = (): void => {
     const width = window.innerWidth;
     const height = window.innerHeight;
-    const pixelRatio = Math.min(window.devicePixelRatio, 2);
 
-    this.renderer.setPixelRatio(pixelRatio);
-    this.renderer.setSize(width, height, false);
+    this.applyViewportSize();
 
     const nextFov = this.viewportFov();
     const fovChanged = Math.abs(nextFov - this.camera.fov) > 0.1;
     this.camera.fov = nextFov;
     this.camera.aspect = width / Math.max(height, 1);
     this.camera.updateProjectionMatrix();
-    this.post?.setSize(width, height, pixelRatio);
 
     // 对接、导览、转场或阅读浮层期间不重置镜头：这些状态下相机由各自的状态机接管
     const busy =
@@ -444,6 +456,72 @@ export class StationExperience {
       this.controls.target.copy(OVERVIEW_TARGET);
       this.controls.update();
     }
+  }
+
+  /** 统一按当前画质档位与自适应缩放设置渲染尺寸。 */
+  private applyViewportSize(): void {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const pixelRatio = this.quality.pixelRatio * this.renderScale;
+    this.renderer.setPixelRatio(pixelRatio);
+    this.renderer.setSize(width, height, false);
+    this.post?.setSize(width, height, pixelRatio);
+  }
+
+  /**
+   * 自适应分辨率：连续两个 1 s 窗口低于 45 fps 时下调一档，最多两档。
+   * 只降不升，避免在阈值附近来回抖动。
+   */
+  private updateAdaptiveQuality(delta: number): void {
+    this.frameCount += 1;
+    this.fpsWindow += delta;
+    if (this.fpsWindow < 1) {
+      return;
+    }
+
+    const fps = this.frameCount / this.fpsWindow;
+    this.frameCount = 0;
+    this.fpsWindow = 0;
+
+    if (fps >= 45) {
+      this.lowFpsWindows = 0;
+      return;
+    }
+
+    this.lowFpsWindows += 1;
+    if (this.lowFpsWindows < 2 || this.renderScale <= 0.7) {
+      return;
+    }
+
+    this.lowFpsWindows = 0;
+    this.renderScale = Math.max(0.6, this.renderScale - 0.15);
+    this.applyViewportSize();
+  }
+
+  private readonly handleContextLost = (event: Event): void => {
+    event.preventDefault();
+    this.contextLost = true;
+    cancelAnimationFrame(this.animationFrame);
+    this.hud.showContextLost();
+  };
+
+  private readonly handleContextRestored = (): void => {
+    if (!this.contextLost) {
+      return;
+    }
+    this.contextLost = false;
+    this.post?.dispose();
+    this.post = new PostPipeline(
+      this.renderer,
+      this.scene,
+      this.camera,
+      window.innerWidth,
+      window.innerHeight,
+      { samples: this.quality.samples, bloom: this.quality.bloom },
+    );
+    this.applyViewportSize();
+    this.hud.hideContextLost();
+    this.animationFrame = requestAnimationFrame(this.animate);
   };
 
   private viewportFov(): number {
@@ -513,6 +591,7 @@ export class StationExperience {
     const frameDelta = Math.min(this.timer.getDelta(), 1);
     const delta = Math.min(frameDelta, 0.05);
     this.elapsed += delta;
+    this.updateAdaptiveQuality(frameDelta);
 
     this.orbit.advance(frameDelta, this.warpSteps[this.warpIndex]!);
     this.station?.update(this.elapsed, delta, this.orbit.sunScene);
@@ -973,6 +1052,8 @@ export class StationExperience {
     document.removeEventListener('keydown', this.handleInteraction);
     this.canvas.removeEventListener('pointerdown', this.handleUserInterrupt);
     this.canvas.removeEventListener('wheel', this.handleInteraction);
+    this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
     this.controls.removeEventListener('start', this.handleUserInterrupt);
     this.controls.dispose();
     this.timer.dispose();

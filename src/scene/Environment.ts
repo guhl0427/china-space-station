@@ -140,7 +140,12 @@ export class SpaceEnvironment {
   private readonly iblTexture: THREE.Texture;
   private readonly textures: THREE.Texture[] = [];
 
-  constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer, manager: THREE.LoadingManager) {
+  constructor(
+    scene: THREE.Scene,
+    renderer: THREE.WebGLRenderer,
+    manager: THREE.LoadingManager,
+    shadowMapSize = 2048,
+  ) {
     scene.background = new THREE.Color(0x010308);
 
     const loader = new THREE.TextureLoader(manager);
@@ -207,7 +212,7 @@ export class SpaceEnvironment {
     this.sunLight = new THREE.DirectionalLight(0xfff2de, 4.2);
     this.sunLight.position.copy(this.sunDirection).multiplyScalar(220);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.mapSize.set(shadowMapSize, shadowMapSize);
     this.sunLight.shadow.camera.near = 40;
     this.sunLight.shadow.camera.far = 500;
     this.sunLight.shadow.camera.left = -48;
