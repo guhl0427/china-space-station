@@ -71,6 +71,7 @@ export class Hud {
   private readonly orbitButton = requireElement<HTMLButtonElement>('[data-action="orbit"]');
   private readonly warpButton = requireElement<HTMLButtonElement>('[data-action="warp"]');
   private readonly labelsButton = requireElement<HTMLButtonElement>('[data-action="labels"]');
+  private readonly presentButton = requireElement<HTMLButtonElement>('[data-action="present"]');
   private readonly orbitDot = requireElement<SVGCircleElement>('#orbit-station-dot');
   private readonly orbitSubpoint = requireElement<HTMLElement>('#orbit-subpoint');
   private readonly orbitLight = requireElement<HTMLElement>('#orbit-light');
@@ -169,6 +170,8 @@ export class Hud {
         this.callbacks.onStartDocking();
       } else if (action === 'tour') {
         this.callbacks.onTourToggle();
+      } else if (action === 'present') {
+        this.togglePresentation();
       } else if (action === 'reset') {
         this.clearSelection();
         this.callbacks.onResetView();
@@ -307,6 +310,15 @@ export class Hud {
   setAutoRotate(enabled: boolean): void {
     this.orbitButton.classList.toggle('is-active', enabled);
     this.orbitButton.setAttribute('aria-pressed', String(enabled));
+  }
+
+  /** 演示模式：放大字号并收起细注释，适配投影与远距离观看。 */
+  togglePresentation(): void {
+    const active = !this.app.classList.contains('app-is-presenting');
+    this.app.classList.toggle('app-is-presenting', active);
+    this.presentButton.classList.toggle('is-active', active);
+    this.presentButton.setAttribute('aria-pressed', String(active));
+    this.showToast(active ? '演示模式已开启 · 按 P 退出' : '演示模式已关闭');
   }
 
   /** 统一切换结构标注：同步按钮、引线层与无障碍状态。 */

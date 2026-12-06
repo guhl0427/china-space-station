@@ -271,8 +271,9 @@ button:focus-visible {
 
 .telemetry__head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--rule-strong);
 }
@@ -1444,7 +1445,7 @@ kbd {
 .toast {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--index-h) + 26px);
+  bottom: calc(var(--index-h) + 68px);
   z-index: 30;
   padding: 8px 16px;
   border: 1px solid var(--rule-strong);
@@ -1895,6 +1896,11 @@ kbd {
     width: 224px;
   }
 
+  /* 纵向堆叠后英文标签仍可能超出窄面板，窄屏直接隐藏 */
+  .telemetry__en {
+    display: none;
+  }
+
   .masthead__kicker {
     font-size: 9.5px;
     letter-spacing: 0.18em;
@@ -2060,6 +2066,99 @@ kbd {
     --index-h: 92px;
   }
 
+  /* 窄屏报头只保留印章与标题，给下方遥测条让出空间 */
+  .masthead__sub {
+    display: none;
+  }
+
+  .masthead__title {
+    margin-top: 10px;
+  }
+
+  /* 窄屏遥测改为标题下方的横向条，避免与报头叠字 */
+  .telemetry {
+    top: 122px;
+    right: var(--edge);
+    left: var(--edge);
+    width: auto;
+    padding: 8px 0 0;
+    border-top: 1px solid var(--rule-strong);
+    border-left: 0;
+  }
+
+  .telemetry__head {
+    padding-bottom: 5px;
+  }
+
+  .telemetry__head span:first-child {
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+  }
+
+  .telemetry__en {
+    display: none;
+  }
+
+  .telemetry__list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 12px;
+  }
+
+  .telemetry__row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 4px 0 6px;
+    border-bottom: 0;
+  }
+
+  .telemetry__row:nth-child(4),
+  .telemetry__row--wide {
+    display: none;
+  }
+
+  /* 移动端横向条有足够宽度，补回被 1100px 断点隐藏的倾角读数 */
+  .telemetry__row:nth-child(3) {
+    display: flex;
+  }
+
+  .telemetry__row dt {
+    font-size: 9.5px;
+    letter-spacing: 0.1em;
+  }
+
+  .telemetry__row dd b {
+    font-size: 17px;
+  }
+
+  .telemetry__row dd i {
+    font-size: 8px;
+  }
+
+  .orbit-diagram {
+    gap: 8px;
+    padding: 5px 0 0;
+    border-bottom: 0;
+  }
+
+  .orbit-diagram svg {
+    width: 38px;
+    height: 26px;
+  }
+
+  .orbit-diagram__readout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px 10px;
+    font-size: 9px;
+    letter-spacing: 0.04em;
+  }
+
+  .telemetry__foot {
+    display: none;
+  }
+
   .seal {
     width: 32px;
     height: 50px;
@@ -2076,12 +2175,6 @@ kbd {
   .masthead__title {
     font-size: clamp(24px, 5vw, 32px);
     letter-spacing: 0.05em;
-  }
-
-  .masthead__sub {
-    gap: 6px;
-    font-size: 8.5px;
-    letter-spacing: 0.12em;
   }
 
   .index {
@@ -2153,6 +2246,11 @@ kbd {
     padding: 7px 9px;
     font-size: 9.5px;
     letter-spacing: 0.05em;
+  }
+
+  /* 窄屏空间有限，演示模式按钮由快捷键 P 提供 */
+  .controls__btn[data-action="present"] {
+    display: none;
   }
 
   /* 窄屏上信息卡已经占据底部空间，展开时让控制栏退场 */
@@ -2279,6 +2377,88 @@ kbd {
     gap: 16px;
     padding: 22px 0 26px;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* 演示模式：大字号、少注释，适配投影与远距离观看                       */
+/* ------------------------------------------------------------------ */
+
+.app-is-presenting .masthead__kicker,
+.app-is-presenting .masthead__sub,
+.app-is-presenting .telemetry__en,
+.app-is-presenting .telemetry__foot,
+.app-is-presenting .index__en,
+.app-is-presenting .index__hint,
+.app-is-presenting .index__meta,
+.app-is-presenting .index__ticker,
+.app-is-presenting .mission__en,
+.app-is-presenting .mission__hint,
+.app-is-presenting .tour__eyebrow,
+.app-is-presenting .touch-hint {
+  display: none;
+}
+
+.app-is-presenting .masthead__title {
+  font-size: clamp(38px, 4.2vw, 56px);
+}
+
+.app-is-presenting .telemetry {
+  width: 300px;
+}
+
+.app-is-presenting .telemetry__head span:first-child {
+  font-size: 19px;
+}
+
+.app-is-presenting .telemetry__row dt {
+  font-size: 13px;
+  letter-spacing: 0.12em;
+}
+
+.app-is-presenting .telemetry__row dd b {
+  font-size: 27px;
+}
+
+.app-is-presenting .telemetry__row dd i {
+  font-size: 10px;
+}
+
+.app-is-presenting .orbit-diagram__readout {
+  gap: 6px;
+  font-size: 10px;
+}
+
+.app-is-presenting .label {
+  gap: 9px;
+  max-width: 220px;
+}
+
+.app-is-presenting .label__no {
+  padding: 2px 5px;
+  font-size: 11.5px;
+}
+
+.app-is-presenting .label__name {
+  font-size: 14.5px;
+  letter-spacing: 0.1em;
+}
+
+.app-is-presenting .controls__btn {
+  font-size: 13px;
+}
+
+.app-is-presenting .index__name {
+  font-size: 15px;
+}
+
+.app-is-presenting .mission__stage b {
+  font-size: 15px;
+}
+
+.app-is-presenting .mission__desc,
+.app-is-presenting .tour__text {
+  font-size: 13.5px;
+  line-height: 1.8;
 }
 
 @media (prefers-reduced-motion: reduce) {

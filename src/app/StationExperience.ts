@@ -21,7 +21,9 @@ import type { ViewState } from './viewState';
 
 const OVERVIEW_POSITION = new THREE.Vector3(80, 41, 72);
 // 注视点略低于构型几何中心：把模型整体抬到画面上半部，避开底部舱段索引栏
-const OVERVIEW_TARGET = new THREE.Vector3(-2, -7, 0);
+const OVERVIEW_TARGET = new THREE.Vector3(-4, 0.5, 0);
+// 默认构图略微推近，让 55 米翼展成为画面主体，而不是缩在中央
+const OVERVIEW_DISTANCE_SCALE = 0.84;
 // 注视点允许滑动的范围（略大于构型包围盒）：滚轮朝光标缩放、拖动平移时，
 // 旋转中心始终贴着模型，不会被甩到空白区域之外
 const TARGET_MIN = new THREE.Vector3(-34, -30, -30);
@@ -48,6 +50,8 @@ interface DockingState {
   enterOffset: THREE.Vector3;
   /** 切入跟拍机位的过渡进度 0→1。 */
   blend: number;
+  /** 用户接管镜头后不再自动推拉，只做跟拍平移。 */
+  manual: boolean;
   paused: boolean;
   speed: number;
 }
@@ -308,6 +312,7 @@ export class StationExperience {
     window.addEventListener('keydown', this.handleGlobalKeydown);
     this.canvas.addEventListener('pointerdown', this.handleUserInterrupt);
     this.canvas.addEventListener('wheel', this.handleInteraction, { passive: true });
+    this.canvas.addEventListener('wheel', this.handleDockInterrupt, { passive: true });
     this.canvas.addEventListener('webglcontextlost', this.handleContextLost);
     this.canvas.addEventListener('webglcontextrestored', this.handleContextRestored);
     this.canvas.addEventListener('keydown', this.handleCanvasKeydown);
@@ -578,9 +583,9 @@ export class StationExperience {
     const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
     let scale = 1;
     if (aspect < 0.65) {
-      scale = 1.5;
+      scale = 1.75;
     } else if (aspect < 0.9) {
-      scale = 1.2;
+      scale = 1.35;
     }
     // 矮视口下留出底部索引栏空间，避免 55 米翼展被压到栏下
     if (window.innerHeight < 620) {
@@ -592,14 +597,14 @@ export class StationExperience {
   private overviewPosition(): THREE.Vector3 {
     return OVERVIEW_POSITION.clone()
       .sub(OVERVIEW_TARGET)
-      .multiplyScalar(this.viewportScale())
+      .multiplyScalar(this.viewportScale() * OVERVIEW_DISTANCE_SCALE)
       .add(OVERVIEW_TARGET);
   }
 
   private introPosition(): THREE.Vector3 {
     return OVERVIEW_POSITION.clone()
       .sub(OVERVIEW_TARGET)
-      .multiplyScalar(this.viewportScale() * 1.5)
+      .multiplyScalar(this.viewportScale() * OVERVIEW_DISTANCE_SCALE * 1.5)
       .add(OVERVIEW_TARGET);
   }
 
@@ -676,6 +681,9 @@ export class StationExperience {
       case 'l':
         this.hud.setLabelsVisible(!this.hud.labelsShown);
         break;
+      case 'p':
+        this.hud.togglePresentation();
+        break;
       case 'w':
         this.cycleWarp();
         break;
@@ -709,7 +717,10 @@ export class StationExperience {
 
   private readonly handleUserInterrupt = (): void => {
     this.lastInteraction = performance.now();
-    // 导览中拖拽只暂停讲解，不打断镜头；镜头转场期间拖拽同样先停住
+    // 对接期间用户一旦拖拽，镜头改由用户接管，仍保持跟拍平移
+    if (this.docking) {
+      this.docking.manual = true;
+    }
     if (this.tour?.playing) {
       this.tour.playing = false;
       this.hud.setTourPlaying(false);
@@ -722,6 +733,13 @@ export class StationExperience {
     this.controls.enabled = true;
     this.controls.autoRotate = false;
     this.controls.update();
+  };
+
+  /** 对接期间滚轮缩放同样视为用户接管镜头。 */
+  private readonly handleDockInterrupt = (): void => {
+    if (this.docking) {
+      this.docking.manual = true;
+    }
   };
 
   private animate = (timestamp: number): void => {
@@ -1073,6 +1091,7 @@ export class StationExperience {
       elapsed: 0,
       enterOffset: this.camera.position.clone().sub(this.controls.target),
       blend: 0,
+      manual: false,
       paused: false,
       speed: 1,
     };
@@ -1265,23 +1284,33 @@ export class StationExperience {
     const outward = state.vehicle === 'shenzhou' ? 1 : -1;
     // 船体中心：对接面在 ship.position 处，船体沿 outward 方向延伸
     const centerX = ship.position.x + outward * (state.vehicle === 'shenzhou' ? 4.0 : 4.7);
-    this.directorTarget.set(centerX, -1.5, 0);
+    const separation = Math.abs(ship.position.x);
+    // 注视点取飞船与对接端口（x≈0）的中点：远距离段能同时看到飞船和整站，
+    // 30 m 停泊与最终逼近时又自然收束到对接口附近。
+    this.directorTarget.set(centerX * 0.5, -1, 0);
+
+    // 距离按“飞船到站体左翼”的完整跨度估算，给两端都留出余量
+    const distance = Math.max(30, 26 + separation * 1.3);
+    this.directorPosition.set(outward * 3.5, 10.5, 29).normalize();
 
     if (state.blend < 1) {
       // 开场从当前机位平滑切到侧后方跟拍机位：插值的是相对飞船的偏移，
       // 所以过渡过程中飞船也始终钉在画面中央。
       state.blend = Math.min(1, state.blend + delta / 1.4);
       const eased = easeInOutCubic(state.blend);
-      this.directorPosition.set(outward * 3.5, 10.5, 29).lerp(state.enterOffset, 1 - eased);
+      this.directorPosition.multiplyScalar(distance).lerp(state.enterOffset, 1 - eased);
       this.camera.position.copy(this.directorTarget).add(this.directorPosition);
       this.controls.target.copy(this.directorTarget);
-    } else {
-      // 逐帧把注视点与相机一起平移：镜头永远停在飞船的同一相对位置。
-      // 用户拖拽只改变绕飞船的方位角，滚轮只改变到飞船的距离，
-      // 不会把镜头从飞船上甩开，任务结束时也不会留下偏移的旋转中心。
+    } else if (state.manual) {
+      // 用户接管后只做跟拍平移，保留其观察方位与缩放
       this.directorShift.subVectors(this.directorTarget, this.controls.target);
       this.controls.target.copy(this.directorTarget);
       this.camera.position.add(this.directorShift);
+    } else {
+      // 自动机位：保持侧后方视角，随分离距离推拉，避免远距离时空间站出画
+      this.directorShift.subVectors(this.camera.position, this.controls.target).normalize();
+      this.controls.target.copy(this.directorTarget);
+      this.camera.position.copy(this.directorTarget).addScaledVector(this.directorShift, distance);
     }
 
     this.controls.update(delta);
@@ -1333,6 +1362,7 @@ export class StationExperience {
     window.removeEventListener('keydown', this.handleGlobalKeydown);
     this.canvas.removeEventListener('pointerdown', this.handleUserInterrupt);
     this.canvas.removeEventListener('wheel', this.handleInteraction);
+    this.canvas.removeEventListener('wheel', this.handleDockInterrupt);
     this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
     this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
     this.canvas.removeEventListener('keydown', this.handleCanvasKeydown);
