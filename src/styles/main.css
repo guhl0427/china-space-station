@@ -1063,6 +1063,15 @@ button:focus-visible {
   letter-spacing: 0.03em;
 }
 
+/* 下一镜提示：让演示者提前知道镜头去向 */
+.tour__next {
+  margin: 7px 0 0;
+  color: var(--bone-faint);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+}
+
 .tour__bar {
   height: 2px;
   margin-top: 12px;
@@ -1117,6 +1126,20 @@ button:focus-visible {
 /* 导览期间收起常规控制栏，避免两套按钮在同一区域互相遮挡 */
 .app-is-touring .controls {
   display: none;
+}
+
+/* 纯净模式：隐藏界面装饰，只保留讲解字幕与对接信息，供录屏和拍照 */
+#app.app-is-clean .masthead,
+#app.app-is-clean .telemetry,
+#app.app-is-clean .labels,
+#app.app-is-clean .label-lines,
+#app.app-is-clean .index,
+#app.app-is-clean .controls,
+#app.app-is-clean .spine,
+#app.app-is-clean #module-card,
+#app.app-is-clean #dossier {
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* ------------------------------------------------------------------ */
@@ -2459,6 +2482,14 @@ kbd {
 .app-is-presenting .tour__text {
   font-size: 13.5px;
   line-height: 1.8;
+}
+
+.app-is-presenting .tour__next {
+  font-size: 11px;
+}
+
+.app-is-presenting .tour__btn {
+  font-size: 11.5px;
 }
 
 @media (prefers-reduced-motion: reduce) {

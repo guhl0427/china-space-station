@@ -25,6 +25,7 @@ export interface HudCallbacks {
   onTourPrev: () => void;
   onTourNext: () => void;
   onTourExit: () => void;
+  onTourNarration: () => void;
   onMissionToggle: () => void;
   onMissionSpeed: () => void;
   onMissionCancel: () => void;
@@ -96,8 +97,10 @@ export class Hud {
   private readonly tourCounter = requireElement<HTMLElement>('#tour-counter');
   private readonly tourTitle = requireElement<HTMLElement>('#tour-title');
   private readonly tourText = requireElement<HTMLElement>('#tour-text');
+  private readonly tourNext = requireElement<HTMLElement>('#tour-next');
   private readonly tourProgress = requireElement<HTMLElement>('#tour-progress');
   private readonly tourToggle = requireElement<HTMLButtonElement>('#tour-toggle');
+  private readonly tourNarrate = requireElement<HTMLButtonElement>('#tour-narrate');
   private readonly tourButton = requireElement<HTMLButtonElement>('[data-action="tour"]');
   private readonly dossier = requireElement<HTMLElement>('#dossier');
   private readonly touchHint = requireElement<HTMLElement>('#touch-hint');
@@ -190,6 +193,8 @@ export class Hud {
         this.callbacks.onTourNext();
       } else if (action === 'toggle') {
         this.callbacks.onTourToggle();
+      } else if (action === 'narrate') {
+        this.callbacks.onTourNarration();
       } else if (action === 'exit') {
         this.callbacks.onTourExit();
       }
@@ -500,11 +505,32 @@ export class Hud {
     }
   }
 
-  beginTourStep(index: number, total: number, title: string, text: string): void {
+  beginTourStep(index: number, total: number, title: string, text: string, nextTitle?: string): void {
     this.tourCounter.textContent = `${pad2(index)} / ${pad2(total)}`;
     this.tourTitle.textContent = title;
     this.tourText.textContent = text;
+    this.tourNext.textContent = nextTitle ? `下一镜 · ${nextTitle}` : '最后一镜 · 随后进入对接演示';
     this.tourProgress.style.width = '0%';
+  }
+
+  /** 旁白开关：只同步按钮状态，实际语音由应用层控制。 */
+  setTourNarration(enabled: boolean): void {
+    this.tourNarrate.textContent = enabled ? '旁白 开' : '旁白 关';
+    this.tourNarrate.setAttribute('aria-pressed', String(enabled));
+  }
+
+  /** 纯净模式：隐藏界面装饰，只保留讲解字幕与对接信息。 */
+  toggleCleanMode(): void {
+    this.setCleanMode(!this.isCleanMode);
+  }
+
+  get isCleanMode(): boolean {
+    return this.app.classList.contains('app-is-clean');
+  }
+
+  setCleanMode(active: boolean): void {
+    this.app.classList.toggle('app-is-clean', active);
+    this.showToast(active ? '已隐藏界面 · 按 H 或 Esc 恢复' : '界面已恢复');
   }
 
   setTourProgress(progress: number): void {

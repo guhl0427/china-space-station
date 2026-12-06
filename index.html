@@ -176,7 +176,7 @@
         </button>
         <button class="controls__btn" type="button" data-action="warp">时间 ×1</button>
         <button class="controls__btn" type="button" data-action="dock">对接演示</button>
-        <button class="controls__btn" type="button" data-action="tour">导览</button>
+        <button class="controls__btn" type="button" data-action="tour">自动演示</button>
         <button
           class="controls__btn"
           type="button"
@@ -190,17 +190,21 @@
 
       <section id="tour" class="tour" aria-live="polite" aria-hidden="true">
         <header class="tour__head">
-          <span class="tour__eyebrow">导览 · GUIDED TOUR</span>
+          <span class="tour__eyebrow">自动演示 · GUIDED DEMO</span>
           <span class="tour__counter" id="tour-counter">01 / 08</span>
         </header>
         <h2 class="tour__title" id="tour-title"></h2>
         <p class="tour__text" id="tour-text"></p>
+        <p class="tour__next" id="tour-next"></p>
         <div class="tour__bar" aria-hidden="true"><i id="tour-progress"></i></div>
         <div class="tour__actions">
           <button class="tour__btn" type="button" data-tour="prev">上一镜</button>
           <button class="tour__btn" type="button" data-tour="toggle" id="tour-toggle">暂停</button>
           <button class="tour__btn" type="button" data-tour="next">下一镜</button>
-          <button class="tour__btn tour__btn--exit" type="button" data-tour="exit">退出导览</button>
+          <button class="tour__btn" type="button" data-tour="narrate" id="tour-narrate" aria-pressed="true">
+            旁白 开
+          </button>
+          <button class="tour__btn tour__btn--exit" type="button" data-tour="exit">退出演示</button>
         </div>
       </section>
 
@@ -289,8 +293,8 @@
           <ul>
             <li><kbd>1</kbd>–<kbd>7</kbd> 聚焦舱段</li>
             <li><kbd>O</kbd> 自动环绕 <kbd>L</kbd> 结构标注 <kbd>W</kbd> 时间倍速</li>
-            <li><kbd>T</kbd> 导览 <kbd>D</kbd> 对接 <kbd>R</kbd> 重置视角</li>
-            <li><kbd>S</kbd> 截图 <kbd>C</kbd> 复制链接 <kbd>F</kbd> 全屏</li>
+            <li><kbd>T</kbd> 自动演示 <kbd>D</kbd> 对接 <kbd>R</kbd> 重置视角</li>
+            <li><kbd>N</kbd> 旁白 <kbd>H</kbd> 纯净模式 <kbd>S</kbd> 截图 <kbd>C</kbd> 复制链接 <kbd>F</kbd> 全屏</li>
             <li><kbd>P</kbd> 演示模式 <kbd>Space</kbd> 暂停/继续 <kbd>Esc</kbd> 关闭浮层</li>
           </ul>
         </section>

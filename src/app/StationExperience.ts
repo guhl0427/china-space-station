@@ -142,6 +142,10 @@ export class StationExperience {
   private readonly speedSteps = [1, 2, 0.5];
   private speedIndex = 0;
   private tour: { index: number; playing: boolean; elapsed: number } | undefined;
+  private narrationEnabled = true;
+  private speechToken = 0;
+  /** 自动演示是否正在进行（用于对接结束后给出收尾提示）。 */
+  private demoRun = false;
   private lastInteraction = 0;
   private readonly idleTimeout = 120_000;
   private readonly hud: Hud;
@@ -271,6 +275,9 @@ export class StationExperience {
       },
       onTourExit: () => {
         this.exitTour();
+      },
+      onTourNarration: () => {
+        this.toggleNarration();
       },
       onMissionToggle: () => {
         this.toggleMissionPause();
@@ -634,7 +641,9 @@ export class StationExperience {
 
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (this.tour) {
+      if (this.hud.isCleanMode) {
+        this.hud.setCleanMode(false);
+      } else if (this.tour) {
         this.exitTour();
       } else if (this.hud.isOverlayOpen) {
         this.hud.dismissCard();
@@ -658,6 +667,12 @@ export class StationExperience {
       } else {
         this.setWarp(0);
       }
+      return;
+    }
+
+    if (this.tour && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      event.preventDefault();
+      this.stepTour(event.key === 'ArrowRight' ? 1 : -1);
       return;
     }
 
@@ -689,6 +704,12 @@ export class StationExperience {
         break;
       case 't':
         this.toggleTour();
+        break;
+      case 'n':
+        this.toggleNarration();
+        break;
+      case 'h':
+        this.hud.toggleCleanMode();
         break;
       case 'd':
         this.startDocking();
@@ -1124,6 +1145,10 @@ export class StationExperience {
       this.hud.endMission();
       this.controls.zoomToCursor = true;
       this.controls.autoRotate = this.autoRotateEnabled;
+      if (this.demoRun) {
+        this.demoRun = false;
+        this.hud.showToast('演示结束 · 按 R 回到全景', 3200);
+      }
       // 任务结束一律平滑回全景：跟拍过程中无论用户怎么转、怎么缩放，
       // 注视点都停在飞船上，结尾必须重新对回构型中心。
       this.focusOverview(1.8);
@@ -1159,13 +1184,14 @@ export class StationExperience {
     }
     station.setShipSeparation(state.vehicle, 0);
     this.docking = undefined;
+    this.demoRun = false;
     this.hud.setMissionOverlay(false);
     this.hud.endMission();
     this.controls.zoomToCursor = true;
     this.focusOverview(1.5);
   }
 
-  /** 导览：按“整体 → 逐舱 → 太阳翼/机械臂 → 飞船 → 对接”的顺序自动巡览并循环。 */
+  /** 自动演示：整体 → 逐舱 → 太阳翼/机械臂 → 飞船 → 对接，全程约 3 分钟。 */
   private toggleTour(): void {
     if (this.docking) {
       return;
@@ -1176,17 +1202,20 @@ export class StationExperience {
     }
     this.tour.playing = !this.tour.playing;
     this.hud.setTourPlaying(this.tour.playing);
+    this.setSpeechPaused(!this.tour.playing);
   }
 
   private startTour(): void {
     if (this.docking) {
       return;
     }
+    this.demoRun = true;
     this.tour = { index: 0, playing: true, elapsed: 0 };
     this.controls.autoRotate = false;
     this.hud.dismissCard();
     this.hud.setTourMode(true);
     this.hud.setTourPlaying(true);
+    this.hud.setTourNarration(this.narrationEnabled);
     this.lastInteraction = performance.now();
     this.gotoTourStep(0);
   }
@@ -1211,15 +1240,32 @@ export class StationExperience {
     }
     tour.index = index;
     tour.elapsed = 0;
-    this.hud.beginTourStep(index + 1, TOUR_STEPS.length, step.title, step.text);
+    const nextStep = TOUR_STEPS[index + 1];
+    this.hud.beginTourStep(
+      index + 1,
+      TOUR_STEPS.length,
+      step.title,
+      step.text,
+      nextStep?.title,
+    );
     this.hud.setTourPlaying(tour.playing);
     this.hud.setTourProgress(0);
+    this.speak(step.text);
     if (step.focusId) {
       // 导览不展开纸卡，镜头保持居中；比手动聚焦稍远一点，保留舱段整体轮廓
       this.focusHotspot(step.focusId, false, 1.22);
     } else {
       this.focusOverview(1.6);
     }
+  }
+
+  /** 旁白开启时按文字长度估算停留时间，保证解说完再切镜。 */
+  private tourHold(step: TourStep): number {
+    if (!this.narrationEnabled) {
+      return step.hold;
+    }
+    const chars = step.text.replace(/\s/g, '').length;
+    return Math.max(step.hold, chars / 4.2 + 2);
   }
 
   private updateTour(delta: number): void {
@@ -1240,10 +1286,26 @@ export class StationExperience {
     if (!step) {
       return;
     }
-    this.hud.setTourProgress(Math.min(tour.elapsed / step.hold, 1));
-    if (tour.elapsed >= step.hold) {
-      this.gotoTourStep((tour.index + 1) % TOUR_STEPS.length);
+    const hold = this.tourHold(step);
+    this.hud.setTourProgress(Math.min(tour.elapsed / hold, 1));
+    if (tour.elapsed < hold) {
+      return;
     }
+    if (tour.index >= TOUR_STEPS.length - 1) {
+      this.finishTour();
+      return;
+    }
+    this.gotoTourStep(tour.index + 1);
+  }
+
+  /** 演示最后一镜结束后直接进入对接，而不是循环回第一镜。 */
+  private finishTour(): void {
+    this.stopSpeaking();
+    this.tour = undefined;
+    this.hud.setTourMode(false);
+    this.lastInteraction = performance.now();
+    this.hud.showToast('自动演示 · 进入对接');
+    this.startDocking();
   }
 
   private exitTour(): void {
@@ -1251,9 +1313,69 @@ export class StationExperience {
       return;
     }
     this.tour = undefined;
+    this.demoRun = false;
+    this.stopSpeaking();
     this.hud.setTourMode(false);
     this.lastInteraction = performance.now();
     this.focusOverview(1.6);
+  }
+
+  /** 旁白开关：关闭时立即停止朗读，打开时从当前镜重新朗读。 */
+  private toggleNarration(): void {
+    this.narrationEnabled = !this.narrationEnabled;
+    this.hud.setTourNarration(this.narrationEnabled);
+    if (!this.narrationEnabled) {
+      this.stopSpeaking();
+      return;
+    }
+    if (this.tour) {
+      const step = TOUR_STEPS[this.tour.index];
+      if (step) {
+        this.speak(step.text);
+      }
+    }
+  }
+
+  private speak(text: string): void {
+    this.stopSpeaking();
+    if (
+      !this.narrationEnabled ||
+      typeof window.speechSynthesis === 'undefined' ||
+      typeof window.SpeechSynthesisUtterance === 'undefined'
+    ) {
+      return;
+    }
+    const token = this.speechToken;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'zh-CN';
+    utterance.rate = 0.95;
+    utterance.pitch = 1;
+    utterance.volume = 0.92;
+    // Chrome 在 cancel 之后立即 speak 偶尔会丢帧，让出一小段时间再开始
+    window.setTimeout(() => {
+      if (token !== this.speechToken) {
+        return;
+      }
+      window.speechSynthesis.speak(utterance);
+    }, 40);
+  }
+
+  private stopSpeaking(): void {
+    this.speechToken += 1;
+    if (typeof window.speechSynthesis !== 'undefined') {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  private setSpeechPaused(paused: boolean): void {
+    if (!this.narrationEnabled || typeof window.speechSynthesis === 'undefined') {
+      return;
+    }
+    if (paused) {
+      window.speechSynthesis.pause();
+    } else {
+      window.speechSynthesis.resume();
+    }
   }
 
   /** 无人操作一段时间后回到全景，展馆场景不会停在某个局部特写上。 */
@@ -1371,6 +1493,7 @@ export class StationExperience {
     document.removeEventListener('fullscreenchange', this.handleFullscreenChange);
     this.controls.dispose();
     this.timer.dispose();
+    this.stopSpeaking();
     this.hud.dispose();
     this.post?.dispose();
     this.environment?.dispose();
