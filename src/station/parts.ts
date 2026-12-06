@@ -123,7 +123,7 @@ export function createDockingPort(
     materials.dockingTarget,
   );
   target.rotation.y = Math.PI / 2;
-  target.position.x = 0.195;
+  target.position.x = 0.31;
   group.add(target);
 
   // 导向瓣与锁钩
