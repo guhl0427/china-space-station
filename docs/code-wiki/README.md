@@ -8,30 +8,30 @@
 
 ## 1. 项目速览
 
-| 项目 | 内容 |
-| --- | --- |
-| 名称 | `tiangong-space-station` |
-| 版本 | 1.0.0（`private`） |
-| 类型 | 纯前端单页三维可视化（无后端） |
-| 渲染 | Three.js `^0.186.1` + WebGL2 |
-| 构建 | Vite `^8.3.5`（`base: './'`） |
-| 语言 | TypeScript `~6.0.3`（`strict` + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`） |
-| 样式 | 原生 CSS（`src/styles/main.css`），工程档案风设计令牌 |
-| 入口 | `index.html` → `#scene` 画布 → `src/main.ts` |
-| 比例约定 | **1 场景单位 = 1 米**（`docs` 中“尺度与数据”面板亦声明此口径） |
+| 项目     | 内容                                                                                        |
+| -------- | ------------------------------------------------------------------------------------------- |
+| 名称     | `tiangong-space-station`                                                                    |
+| 版本     | 1.0.0（`private`）                                                                          |
+| 类型     | 纯前端单页三维可视化（无后端）                                                              |
+| 渲染     | Three.js `^0.186.1` + WebGL2                                                                |
+| 构建     | Vite `^8.3.5`（`base: './'`）                                                               |
+| 语言     | TypeScript `~6.0.3`（`strict` + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`） |
+| 样式     | 原生 CSS（`src/styles/main.css`），工程档案风设计令牌                                       |
+| 入口     | `index.html` → `#scene` 画布 → `src/main.ts`                                                |
+| 比例约定 | **1 场景单位 = 1 米**（`docs` 中“尺度与数据”面板亦声明此口径）                              |
 
 ---
 
 ## 2. 文档导航
 
-| 文档 | 内容 |
-| --- | --- |
-| [01-architecture.md](./01-architecture.md) | 分层架构、初始化时序、逐帧数据流、相机/交互状态机、核心设计约束 |
-| [02-modules.md](./02-modules.md) | 目录结构与逐模块职责、导出清单、调用关系 |
-| [03-api-core.md](./03-api-core.md) | 入口、`StationExperience`、`OrbitSimulation`、`Hud` 的类与函数说明 |
-| [04-api-scene.md](./04-api-scene.md) | 环境、后期管线、材质/贴图、`Station` 与全部站体建模模块 |
-| [05-dependencies.md](./05-dependencies.md) | 第三方依赖、模块依赖矩阵、静态资源、DOM 契约、未使用导出 |
-| [06-running.md](./06-running.md) | 环境要求、开发/构建/预览/校验命令、构建产物、故障排查 |
+| 文档                                       | 内容                                                               |
+| ------------------------------------------ | ------------------------------------------------------------------ |
+| [01-architecture.md](./01-architecture.md) | 分层架构、初始化时序、逐帧数据流、相机/交互状态机、核心设计约束    |
+| [02-modules.md](./02-modules.md)           | 目录结构与逐模块职责、导出清单、调用关系                           |
+| [03-api-core.md](./03-api-core.md)         | 入口、`StationExperience`、`OrbitSimulation`、`Hud` 的类与函数说明 |
+| [04-api-scene.md](./04-api-scene.md)       | 环境、后期管线、材质/贴图、`Station` 与全部站体建模模块            |
+| [05-dependencies.md](./05-dependencies.md) | 第三方依赖、模块依赖矩阵、静态资源、DOM 契约、未使用导出           |
+| [06-running.md](./06-running.md)           | 环境要求、开发/构建/预览/校验命令、构建产物、故障排查              |
 
 ---
 
@@ -102,15 +102,15 @@ main.ts
 
 ## 5. 主要交互入口
 
-| UI | 触发 | 行为 |
-| --- | --- | --- |
-| 自动环绕 | `[data-action="orbit"]` | 开/关 `OrbitControls.autoRotate` |
-| 结构标注 | `[data-action="labels"]` | 显隐 `#labels` 与 `#label-lines` |
-| 时间 ×1/×60/×600 | `[data-action="warp"]` | 循环 `warpSteps`，驱动轨道演化速度 |
-| 对接演示 | `[data-action="dock"]` | 神舟/天舟交替演出 28 s 交会对接，镜头跟拍 |
-| 导览 | `[data-action="tour"]` | 8 镜自动巡览（整体→逐舱→翼/臂→飞船→对接） |
-| 重置视角 | `[data-action="reset"]` | 平滑回到全景（对接中不抢镜） |
-| 舱段标注 / 舱段索引 | 动态按钮 | 选中舱段 → 相机聚焦 + 展开纸质档案卡 |
-| 尺度与数据 | `[data-dossier-open]` | 打开尺度对照与数据口径说明 |
+| UI                  | 触发                     | 行为                                      |
+| ------------------- | ------------------------ | ----------------------------------------- |
+| 自动环绕            | `[data-action="orbit"]`  | 开/关 `OrbitControls.autoRotate`          |
+| 结构标注            | `[data-action="labels"]` | 显隐 `#labels` 与 `#label-lines`          |
+| 时间 ×1/×60/×600    | `[data-action="warp"]`   | 循环 `warpSteps`，驱动轨道演化速度        |
+| 对接演示            | `[data-action="dock"]`   | 神舟/天舟交替演出 28 s 交会对接，镜头跟拍 |
+| 导览                | `[data-action="tour"]`   | 8 镜自动巡览（整体→逐舱→翼/臂→飞船→对接） |
+| 重置视角            | `[data-action="reset"]`  | 平滑回到全景（对接中不抢镜）              |
+| 舱段标注 / 舱段索引 | 动态按钮                 | 选中舱段 → 相机聚焦 + 展开纸质档案卡      |
+| 尺度与数据          | `[data-dossier-open]`    | 打开尺度对照与数据口径说明                |
 
 更细的状态机与优先级见 [01-architecture.md](./01-architecture.md#5-相机与交互状态机)。
