@@ -1501,9 +1501,9 @@ kbd {
   bottom: calc(var(--index-h) + 18px);
   z-index: 7;
   display: flex;
-  gap: 0;
-  border: 1px solid var(--rule);
-  background: rgba(5, 6, 8, 0.58);
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
   opacity: 0;
   transform: translateY(12px);
   transition:
@@ -1511,14 +1511,14 @@ kbd {
     transform 1s cubic-bezier(0.2, 0.7, 0.2, 1) 0.7s;
 }
 
-.controls__btn {
-  display: flex;
+/* 收起状态只露出一个入口按钮，展开后向上弹出分组面板 */
+.controls__toggle {
+  display: inline-flex;
   align-items: center;
   gap: 9px;
   padding: 9px 15px 9px 13px;
-  border: 0;
-  border-left: 1px solid var(--rule);
-  background: transparent;
+  border: 1px solid var(--rule);
+  background: var(--ink);
   color: var(--bone-faint);
   font-family: var(--font-mono);
   font-size: 12px;
@@ -1526,15 +1526,94 @@ kbd {
   cursor: pointer;
   transition:
     color 0.3s,
+    background 0.3s,
+    border-color 0.3s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.controls__toggle:hover {
+  color: var(--bone);
+  background: rgba(236, 228, 213, 0.05);
+}
+
+.controls__toggle::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border: 1px solid currentColor;
+  transition:
+    background 0.3s,
+    border-color 0.3s,
+    transform 0.3s;
+}
+
+.controls.is-open .controls__toggle {
+  color: var(--bone);
+  border-color: var(--rule-strong);
+}
+
+.controls.is-open .controls__toggle::before {
+  border-color: var(--red);
+  background: var(--red);
+  transform: rotate(45deg);
+}
+
+.controls__panel {
+  display: flex;
+  align-items: stretch;
+  padding: 6px 4px;
+  border: 1px solid var(--rule-strong);
+  background: var(--ink);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.controls__panel[hidden] {
+  display: none;
+}
+
+.controls__group {
+  display: flex;
+  flex-direction: column;
+  padding: 0 8px;
+}
+
+.controls__group + .controls__group {
+  margin-left: 2px;
+  border-left: 1px solid var(--rule);
+}
+
+.controls__group-label {
+  padding: 2px 6px 4px;
+  color: var(--bone-faint);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.2em;
+}
+
+.controls__btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--bone-faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color 0.3s,
     background 0.3s;
   -webkit-tap-highlight-color: transparent;
 }
 
-.controls__btn:first-child {
-  border-left: 0;
-}
-
 .controls__btn:hover {
+  color: var(--bone);
   background: rgba(236, 228, 213, 0.05);
 }
 
@@ -1547,10 +1626,6 @@ kbd {
   transition:
     background 0.3s,
     border-color 0.3s;
-}
-
-.controls__btn:hover {
-  color: var(--bone);
 }
 
 .controls__btn.is-active {
@@ -2032,8 +2107,8 @@ kbd {
   }
 
   .controls__btn {
-    padding: 8px 11px;
-    font-size: 10.5px;
+    padding: 7px 6px;
+    font-size: 11px;
     letter-spacing: 0.08em;
   }
 
@@ -2262,17 +2337,20 @@ kbd {
   .controls {
     right: 18px;
     bottom: calc(var(--index-h) + 10px);
+  }
+
+  .controls__panel {
     max-width: calc(100vw - 36px);
   }
 
   .controls__btn {
-    padding: 7px 9px;
-    font-size: 9.5px;
-    letter-spacing: 0.05em;
+    padding: 7px 5px;
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
   }
 
   /* 窄屏空间有限，演示模式按钮由快捷键 P 提供 */
-  .controls__btn[data-action="present"] {
+  .controls__btn[data-action='present'] {
     display: none;
   }
 
@@ -2347,21 +2425,19 @@ kbd {
     display: none;
   }
 
-  /* 极窄屏上去掉按钮前的小方块并收紧间距，保证六个按钮仍能单排放下 */
   .controls {
     right: 12px;
-    max-width: calc(100vw - 24px);
+  }
+
+  .controls__toggle {
+    padding: 9px 12px;
   }
 
   .controls__btn {
-    gap: 5px;
-    padding: 9px 6px;
-    font-size: 9.5px;
+    gap: 7px;
+    padding: 7px 5px;
+    font-size: 10px;
     letter-spacing: 0;
-  }
-
-  .controls__btn::before {
-    display: none;
   }
 
   /* 七个舱段索引在极窄屏上按列均分，改用简称完整显示 */
@@ -2636,17 +2712,15 @@ kbd {
   font-size: 11px;
 }
 
-.app-is-presenting .controls {
-  border-color: var(--rule-strong);
-  background: rgba(5, 6, 8, 0.84);
-}
-
-/* 演示期间只留“退出演示”入口，其余操作交给快捷键，避免横幅压住画面 */
-.app-is-presenting .controls__btn:not([data-action='present']) {
+/* 演示期间收起分组面板，只留“退出演示”入口，其余操作交给快捷键，避免横幅压住画面 */
+.app-is-presenting .controls__panel {
   display: none;
 }
 
-.app-is-presenting .controls__btn {
+.app-is-presenting .controls__toggle {
+  border-color: var(--rule-strong);
+  background: rgba(5, 6, 8, 0.84);
+  color: var(--bone);
   padding: 11px 17px;
   font-size: 13px;
 }
@@ -2769,6 +2843,7 @@ kbd {
 }
 
 .label:focus-visible,
+.controls__toggle:focus-visible,
 .controls__btn:focus-visible,
 .mission__btn:focus-visible,
 .index__item:focus-visible {

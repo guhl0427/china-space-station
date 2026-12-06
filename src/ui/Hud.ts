@@ -95,6 +95,8 @@ export class Hud {
   private readonly missionLive = requireElement<HTMLElement>('#mission-live');
   private previousFocus: HTMLElement | null = null;
   private readonly controls = requireElement<HTMLElement>('.controls');
+  private readonly controlsToggle = requireElement<HTMLButtonElement>('#controls-toggle');
+  private readonly controlsPanel = requireElement<HTMLElement>('#controls-panel');
   private readonly tour = requireElement<HTMLElement>('#tour');
   private readonly tourCounter = requireElement<HTMLElement>('#tour-counter');
   private readonly tourTitle = requireElement<HTMLElement>('#tour-title');
@@ -181,7 +183,21 @@ export class Hud {
         this.clearSelection();
         this.callbacks.onResetView();
       }
+
+      // 启动模式类操作后收起面板；视图开关与时间倍速保持展开，方便连续调整
+      if (action === 'dock' || action === 'tour' || action === 'present' || action === 'reset') {
+        this.setControlsOpen(false);
+      }
     });
+
+    this.controlsToggle.addEventListener('click', () => {
+      if (this.isPresenting) {
+        this.togglePresentation();
+        return;
+      }
+      this.setControlsOpen(!this.controls.classList.contains('is-open'));
+    });
+    document.addEventListener('pointerdown', this.handleDocumentPointerDown, true);
 
     this.tour.addEventListener('click', (event) => {
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-tour]');
@@ -229,9 +245,28 @@ export class Hud {
 
   private readonly handleKeydown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') {
+      if (!this.controlsPanel.hidden) {
+        this.setControlsOpen(false);
+        return;
+      }
       this.setDossierOpen(false);
     }
   };
+
+  private readonly handleDocumentPointerDown = (event: PointerEvent): void => {
+    if (this.controlsPanel.hidden) {
+      return;
+    }
+    if (!this.controls.contains(event.target as Node)) {
+      this.setControlsOpen(false);
+    }
+  };
+
+  private setControlsOpen(open: boolean): void {
+    this.controlsPanel.hidden = !open;
+    this.controlsToggle.setAttribute('aria-expanded', String(open));
+    this.controls.classList.toggle('is-open', open);
+  }
 
   /** 是否有需要用户阅读的浮层；空闲回全景据此让路。 */
   get isOverlayOpen(): boolean {
@@ -252,6 +287,7 @@ export class Hud {
     window.clearTimeout(this.toastTimer);
     window.removeEventListener('keydown', this.handleKeydown);
     window.removeEventListener('resize', this.handleLabelResize);
+    document.removeEventListener('pointerdown', this.handleDocumentPointerDown, true);
   }
 
   bindStation(station: Station): void {
@@ -333,8 +369,9 @@ export class Hud {
     this.app.classList.toggle('app-is-presenting', active);
     this.presentButton.classList.toggle('is-active', active);
     this.presentButton.setAttribute('aria-pressed', String(active));
-    // 演示模式收起其余控制，按钮同时充当退出入口
-    this.presentButton.textContent = active ? '退出演示' : '演示模式';
+    // 演示期间收起分组面板，入口按钮同时充当退出入口
+    this.setControlsOpen(false);
+    this.controlsToggle.textContent = active ? '退出演示' : '控制';
     // 字号变化会改变标注实际宽高，下一帧重新测量后再参与引线排布
     window.requestAnimationFrame(() => this.measureLabels());
     this.callbacks.onPresentationChange?.(active);
@@ -520,7 +557,13 @@ export class Hud {
     }
   }
 
-  beginTourStep(index: number, total: number, title: string, text: string, nextTitle?: string): void {
+  beginTourStep(
+    index: number,
+    total: number,
+    title: string,
+    text: string,
+    nextTitle?: string,
+  ): void {
     this.tourCounter.textContent = `${pad2(index)} / ${pad2(total)}`;
     this.tourTitle.textContent = title;
     this.tourText.textContent = text;
@@ -670,10 +713,10 @@ export class Hud {
       telemetry && telemetry.offsetParent !== null ? telemetry.getBoundingClientRect().bottom : 0;
     const leftTop = Math.max(96, mastheadBottom + 26);
     const rightTop = Math.max(96, telemetryBottom + 26);
-    // 演示模式控制栏只留退出按钮，仍按它的顶部收住右侧标注，避免按钮压住最后一条
+    // 右下角控制入口始终占据同一位置，右侧标注列统一让开它
     const rightLimit =
-      presenting && this.controls.offsetParent !== null
-        ? Math.min(bottomLimit, this.controls.getBoundingClientRect().top - 10)
+      this.controls.offsetParent !== null
+        ? Math.min(bottomLimit, this.controlsToggle.getBoundingClientRect().top - 10)
         : bottomLimit;
 
     camera.getWorldDirection(this.forward);
