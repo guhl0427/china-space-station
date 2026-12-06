@@ -106,7 +106,7 @@ export function createLargeWing(
 export class LargeSolarWingPair extends THREE.Group {
   readonly wings: THREE.Group[] = [];
 
-  constructor(length: number, width: number, materials: StationMaterials, flipFaces = false) {
+  constructor(length: number, width: number, materials: StationMaterials) {
     super();
 
     const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 1.6, 32), materials.gold);
@@ -123,9 +123,6 @@ export class LargeSolarWingPair extends THREE.Group {
 
     for (const direction of [1, -1] as const) {
       const wing = createLargeWing(length, width, materials, direction);
-      if (flipFaces) {
-        wing.rotation.y = Math.PI;
-      }
       this.add(wing);
       this.wings.push(wing);
 

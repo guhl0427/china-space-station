@@ -797,14 +797,12 @@ function buildLab(
   group.add(driveRing);
 
   // 27m 级双翼：沿 T 字横轴展开、与核心舱轴向平行，对日定向装置装在资源舱末端
-  const wingPair = new LargeSolarWingPair(27, 4.65, materials, isWentian);
+  const wingPair = new LargeSolarWingPair(27, 4.65, materials);
   wingPair.position.x = 20.2;
   wingPair.rotation.x = -Math.PI / 2;
   group.add(wingPair);
 
   for (const wing of wingPair.wings) {
-    // flipFaces 的翼面法线朝 -Z，对日跟踪时取反
-    wing.userData.wingSign = isWentian ? -1 : 1;
     wings.push(wing);
   }
 
@@ -816,7 +814,7 @@ export class Station {
   readonly shenzhou: THREE.Group;
   readonly tianzhou: THREE.Group;
   readonly hotspots: Hotspot[];
-  private readonly animatedWings: Array<{ object: THREE.Object3D; sign: number }> = [];
+  private readonly animatedWings: THREE.Object3D[] = [];
   private readonly arm: RoboticArm;
   private readonly sunLocal = new THREE.Vector3();
   private readonly parentQuaternion = new THREE.Quaternion();
@@ -827,14 +825,14 @@ export class Station {
     this.root.add(core.group);
     this.arm = core.arm;
     for (const wing of core.wings) {
-      this.animatedWings.push({ object: wing, sign: 1 });
+      this.animatedWings.push(wing);
     }
 
     for (const side of [1, -1] as const) {
       const lab = buildLab(materials, side);
       this.root.add(lab.group);
       for (const wing of lab.wings) {
-        this.animatedWings.push({ object: wing, sign: Number(wing.userData.wingSign ?? 1) });
+        this.animatedWings.push(wing);
       }
     }
 
@@ -860,7 +858,7 @@ export class Station {
 
     // 静态舱体合批：减去大量独立管路、桁架与环件的 draw call。
     // 柔性翼、机械臂与两艘飞船保留独立对象，动画与对接不受影响。
-    const kept = [...this.animatedWings.map((entry) => entry.object), this.arm, shenzhou, tianzhou];
+    const kept = [...this.animatedWings, this.arm, shenzhou, tianzhou];
     const reduced = batchStaticMeshes(this.root, kept);
     if (import.meta.env.DEV) {
       console.info(`静态合批完成，减少 ${reduced} 个 draw call`);
@@ -1077,8 +1075,7 @@ export class Station {
   update(elapsed: number, delta: number, sunDirection: THREE.Vector3): void {
     this.arm.update(elapsed);
 
-    for (const entry of this.animatedWings) {
-      const { object, sign } = entry;
+    for (const object of this.animatedWings) {
       const parent = object.parent;
       if (!parent) {
         continue;
@@ -1086,7 +1083,7 @@ export class Station {
 
       parent.getWorldQuaternion(this.parentQuaternion).invert();
       this.sunLocal.copy(sunDirection).applyQuaternion(this.parentQuaternion);
-      const target = Math.atan2(sign * this.sunLocal.x, sign * this.sunLocal.z);
+      const target = Math.atan2(this.sunLocal.x, this.sunLocal.z);
 
       if (!this.wingTrackingInitialized) {
         object.rotation.y = target;
