@@ -117,6 +117,15 @@ export function createDockingPort(
   innerDisc.position.x = 0.16;
   group.add(innerDisc);
 
+  // 对接靶标：白色基准环 + 红色虚线环 + 十字线，是航天员手动对接时的视觉基准
+  const target = new THREE.Mesh(
+    new THREE.CircleGeometry(Math.min(0.58, radius * 0.56), 48),
+    materials.dockingTarget,
+  );
+  target.rotation.y = Math.PI / 2;
+  target.position.x = 0.195;
+  group.add(target);
+
   // 导向瓣与锁钩
   for (let index = 0; index < 3; index += 1) {
     const angle = (index / 3) * Math.PI * 2 + Math.PI / 6;

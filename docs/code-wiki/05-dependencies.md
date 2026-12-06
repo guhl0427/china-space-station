@@ -96,7 +96,7 @@ Station
 | ------------------------------------ | ---------------- | ----------------------------------------------------------- | ------------------------------------ |
 | `public/textures/earth_day.jpg`      | `Environment.ts` | `TextureLoader(manager)`，`SRGBColorSpace`，`anisotropy 16` | 约 1.23 MB                           |
 | `public/textures/earth_night.jpg`    | 同上             | 同上                                                        | 约 190 KB（城市灯光）                |
-| `public/textures/earth_clouds.png`   | 同上             | 同上                                                        | 约 221 KB（RGB 白色 + alpha 覆盖度） |
+| `public/textures/earth_clouds_2k.jpg` | 同上             | `NoColorSpace`（密度数据），`anisotropy 16`                 | 约 260 KB（2K 云层密度图）           |
 | `public/textures/earth_specular.jpg` | 同上             | 同上                                                        | 约 218 KB（海面高光通道）            |
 | `public/favicon.svg`                 | `index.html`     | `<link rel="icon">`                                         | 站点图标                             |
 

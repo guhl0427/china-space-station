@@ -70,7 +70,7 @@ export class PostPipeline {
     this.composer.addPass(new RenderPass(scene, camera));
 
     if (settings.bloom) {
-      const bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.14, 0.3, 1.22);
+      const bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.095, 0.42, 1.45);
       this.composer.addPass(bloom);
       this.bloom = bloom;
     }

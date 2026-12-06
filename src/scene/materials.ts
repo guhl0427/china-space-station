@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  createDockingTargetTexture,
   createFlagTexture,
   createGoldFoilMaps,
   createHullMaps,
@@ -27,6 +28,7 @@ export interface StationMaterials {
   whiteStructure: THREE.MeshStandardMaterial;
   redAccent: THREE.MeshStandardMaterial;
   glass: THREE.MeshPhysicalMaterial;
+  dockingTarget: THREE.MeshStandardMaterial;
   flag: THREE.MeshStandardMaterial;
   warning: THREE.MeshStandardMaterial;
   lampRed: THREE.MeshBasicMaterial;
@@ -57,7 +59,7 @@ export async function createStationMaterials(
     map: hullMaps.map,
     roughnessMap: hullMaps.roughnessMap,
     normalMap: hullMaps.normalMap,
-    normalScale: new THREE.Vector2(1.05, 1.05),
+    normalScale: new THREE.Vector2(1.18, 1.18),
     color: 0xeceae1,
     roughness: 0.78,
     metalness: 0.14,
@@ -68,10 +70,10 @@ export async function createStationMaterials(
     map: goldMaps.map,
     normalMap: goldMaps.normalMap,
     roughnessMap: goldMaps.roughnessMap,
-    normalScale: new THREE.Vector2(0.9, 0.9),
+    normalScale: new THREE.Vector2(1.22, 1.22),
     color: 0xffffff,
     metalness: 1,
-    roughness: 0.78,
+    roughness: 0.72,
     envMapIntensity: 1.2,
   });
 
@@ -158,6 +160,18 @@ export async function createStationMaterials(
     envMapIntensity: 1.05,
   });
 
+  const dockingTarget = new THREE.MeshStandardMaterial({
+    map: createDockingTargetTexture(),
+    transparent: true,
+    alphaTest: 0.04,
+    depthWrite: false,
+    roughness: 0.58,
+    metalness: 0.12,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+  });
+
   const flag = new THREE.MeshStandardMaterial({
     map: createFlagTexture(),
     roughness: 0.58,
@@ -191,6 +205,7 @@ export async function createStationMaterials(
     whiteStructure,
     redAccent,
     glass,
+    dockingTarget,
     flag,
     warning,
     lampRed: new THREE.MeshBasicMaterial({ color: 0xff2538, toneMapped: false }),

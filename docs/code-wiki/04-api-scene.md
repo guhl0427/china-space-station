@@ -28,10 +28,10 @@
 
 1. `scene.background = 0x010308`。
 2. 用 `TextureLoader(manager)` 加载 4 张地球贴图（`colorSpace = SRGB`、`anisotropy = 16`）：
-   - `./textures/earth_day.jpg`、`earth_night.jpg`、`earth_clouds.png`、`earth_specular.jpg`。
-3. 地球 `SphereGeometry(6000, 160, 96)` + 自定义着色器；放在 `earthPivot`（位置 = `EARTH_CENTER`，`rotation.z = -π/3`）内的 `earthSpinner`（初始 `rotation.y = 1.396`）里，让可见地表落在约 30°N / 100°E。
-4. 大气：`SphereGeometry(6000 × 1.012, 128, 80)`，`BackSide` + `AdditiveBlending` + `depthWrite: false`。
-5. 星空：`createStars()` 两层 `Points`（9000 颗 / 半径 15000、360 颗 / 半径 14500），固定种子 LCG。
+   - `./textures/earth_day.jpg`、`earth_night.jpg`、`earth_clouds_2k.jpg`、`earth_specular.jpg`。
+3. 地球 `SphereGeometry(6000, 160, 96)` + 自定义着色器；放在 `earthPivot`（位置 = `EARTH_CENTER`）内，朝向由星下点逐帧决定。
+4. 大气：内外两层 `BackSide` + `AdditiveBlending` + `depthWrite: false` 球壳（1.012R / 1.048R），含晨昏线暖色与朝向太阳的前向散射。
+5. 星空：`createStars()` 四层自定义 `Points` 着色器（暗星、中星、亮星与银河带），逐星控制大小、亮度与色温，固定种子 LCG。
 6. 灯光：
 
 | 灯光         | 颜色                  | 强度 | 用途                                                                         |
@@ -73,7 +73,7 @@ sunSprite α  = 0.25 + lit × 0.75
 ### 1.5 地球着色器要点
 
 - 日面贴图做 8% 降饱和（避免“明信片艳蓝”）；
-- 云层：主覆盖度 + 3 个尺度（×3.6 / ×9.2 / ×22）细节，细节只作用在云体边缘；额外用 `cloudShadow` 压暗地表 22%；
+- 云层：2K 密度图，主覆盖度 + 3 个尺度（×3.6 / ×9.2 / ×22）细节，细节只作用在云体边缘；额外用 `cloudShadow` 压暗地表 26%；
 - 海面高光：Blinn-Phong 指数 120，乘以 `earth_specular` 红通道与日照；
 - 晨昏线：暖色 `(1.18, 1.0, 0.84)` 混合；
 - 夜面：城市灯光 × `(1 − daylight) × 1.5`；

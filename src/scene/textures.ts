@@ -306,6 +306,67 @@ export async function createGoldFoilMaps(): Promise<GoldFoilMaps> {
 }
 
 /* ------------------------------------------------------------------ */
+/* 对接靶标                                                              */
+/* ------------------------------------------------------------------ */
+
+export function createDockingTargetTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const [canvas, context] = createCanvas(size, size);
+  const center = size / 2;
+
+  context.clearRect(0, 0, size, size);
+  context.lineCap = 'round';
+
+  // 外圈白色基准环
+  context.strokeStyle = 'rgba(242, 238, 226, 0.92)';
+  context.lineWidth = 9;
+  context.beginPath();
+  context.arc(center, center, 202, 0, Math.PI * 2);
+  context.stroke();
+
+  // 外圈红色虚线环
+  context.strokeStyle = 'rgba(194, 42, 44, 0.82)';
+  context.lineWidth = 5;
+  context.setLineDash([16, 12]);
+  context.beginPath();
+  context.arc(center, center, 228, 0, Math.PI * 2);
+  context.stroke();
+  context.setLineDash([]);
+
+  // 十字基准线，中心留出缺口
+  context.strokeStyle = 'rgba(242, 238, 226, 0.9)';
+  context.lineWidth = 11;
+  for (const sign of [-1, 1]) {
+    context.beginPath();
+    context.moveTo(center + sign * 52, center);
+    context.lineTo(center + sign * 174, center);
+    context.stroke();
+    context.beginPath();
+    context.moveTo(center, center + sign * 52);
+    context.lineTo(center, center + sign * 174);
+    context.stroke();
+  }
+
+  // 中心标记与四个刻度
+  context.fillStyle = 'rgba(194, 42, 44, 0.95)';
+  context.beginPath();
+  context.arc(center, center, 15, 0, Math.PI * 2);
+  context.fill();
+
+  context.strokeStyle = 'rgba(242, 238, 226, 0.55)';
+  context.lineWidth = 4;
+  for (let index = 0; index < 4; index += 1) {
+    const angle = (index / 4) * Math.PI * 2 + Math.PI / 4;
+    context.beginPath();
+    context.moveTo(center + Math.cos(angle) * 178, center + Math.sin(angle) * 178);
+    context.lineTo(center + Math.cos(angle) * 218, center + Math.sin(angle) * 218);
+    context.stroke();
+  }
+
+  return canvasTexture(canvas);
+}
+
+/* ------------------------------------------------------------------ */
 /* 三结砷化镓太阳电池                                                   */
 /* ------------------------------------------------------------------ */
 
