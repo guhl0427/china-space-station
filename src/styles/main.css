@@ -424,6 +424,7 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
   color: var(--bone-faint);
   font-family: var(--font-mono);
   font-size: 8.5px;
@@ -1335,6 +1336,83 @@ button:focus-visible {
   letter-spacing: 0.03em;
 }
 
+/* 视图工具行 */
+.dossier__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.dossier__tool {
+  padding: 6px 12px;
+  border: 1px solid var(--rule-strong);
+  background: transparent;
+  color: var(--bone-dim);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition:
+    color 0.3s,
+    border-color 0.3s,
+    background 0.3s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dossier__tool:hover,
+.dossier__tool:focus-visible {
+  border-color: var(--gold);
+  background: rgba(176, 138, 82, 0.08);
+  color: var(--gold);
+}
+
+/* 键盘快捷键说明 */
+.dossier__shortcuts {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule-strong);
+}
+
+.dossier__shortcuts h3 {
+  margin: 0 0 10px;
+  color: var(--gold);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+}
+
+.dossier__shortcuts ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dossier__shortcuts li {
+  color: var(--bone-dim);
+  font-size: 11.5px;
+  line-height: 1.9;
+  letter-spacing: 0.03em;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 18px;
+  margin: 0 2px;
+  padding: 1px 5px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: rgba(236, 228, 213, 0.06);
+  color: var(--bone);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.5;
+  text-align: center;
+}
+
 /* 触摸提示 */
 .touch-hint {
   position: absolute;
@@ -1358,6 +1436,33 @@ button:focus-visible {
 }
 
 .touch-hint.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* 工具操作结果提示：浮在索引栏上方居中，不拦截任何指针事件 */
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--index-h) + 26px);
+  z-index: 30;
+  padding: 8px 16px;
+  border: 1px solid var(--rule-strong);
+  background: rgba(6, 8, 11, 0.9);
+  color: var(--bone);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease;
+}
+
+.toast.is-visible {
   opacity: 1;
   transform: translate(-50%, 0);
 }
@@ -1498,6 +1603,17 @@ button:focus-visible {
   font-size: 8.5px;
   letter-spacing: 0.14em;
   white-space: nowrap;
+}
+
+/* 宽屏恢复底部实时遥测：把操作提示换成 ALT / VEL / INC / PER / β / UTC */
+@media (min-width: 1181px) {
+  .index__ticker {
+    display: flex;
+  }
+
+  .index__hint {
+    display: none;
+  }
 }
 
 .index__ticker b {
@@ -2089,6 +2205,11 @@ button:focus-visible {
   /* 触摸提示抬到控制栏上方，避免压住按钮 */
   .touch-hint {
     bottom: calc(var(--index-h) + 56px);
+  }
+
+  /* 窄屏控制栏接近满宽，提示条再抬高一层，避免与按钮重叠 */
+  .toast {
+    bottom: calc(var(--index-h) + 60px);
   }
 }
 

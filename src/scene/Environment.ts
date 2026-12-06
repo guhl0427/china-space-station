@@ -119,8 +119,6 @@ const ATMOSPHERE_FRAGMENT = /* glsl */ `
 export class SpaceEnvironment {
   /** 世界坐标下的太阳方向，由轨道解算逐帧驱动。 */
   readonly sunDirection = new THREE.Vector3(0.34, 0.58, 0.74).normalize();
-  /** 对外披露的尺度口径：站体 1:1，地球为构图缩放。 */
-  readonly scaleDisclosure = '地球按约 1/1000 构图缩放，仅站体为 1:1';
   readonly sunLight: THREE.DirectionalLight;
 
   private readonly earthPivot = new THREE.Group();

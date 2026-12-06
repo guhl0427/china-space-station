@@ -7,6 +7,14 @@ export interface MissionStageInfo {
   desc: string;
 }
 
+/** 上一次写入 DOM 的标注几何，用来跳过未变化的样式写入。 */
+interface LabelLayout {
+  left: string;
+  top: string;
+  points: string;
+  anchor: string;
+}
+
 export interface HudCallbacks {
   onAutoRotate: (enabled: boolean) => void;
   onResetView: () => void;
@@ -20,6 +28,11 @@ export interface HudCallbacks {
   onMissionToggle: () => void;
   onMissionSpeed: () => void;
   onMissionCancel: () => void;
+  onCopyLink: () => void;
+  onSaveImage: () => void;
+  onToggleFullscreen: () => void;
+  onSelectionChange?: (id: string | undefined) => void;
+  onLabelsChange?: (visible: boolean) => void;
 }
 
 function requireElement<T extends Element>(selector: string): T {
@@ -57,9 +70,14 @@ export class Hud {
   private readonly indexList = requireElement<HTMLElement>('#index-list');
   private readonly orbitButton = requireElement<HTMLButtonElement>('[data-action="orbit"]');
   private readonly warpButton = requireElement<HTMLButtonElement>('[data-action="warp"]');
+  private readonly labelsButton = requireElement<HTMLButtonElement>('[data-action="labels"]');
   private readonly orbitDot = requireElement<SVGCircleElement>('#orbit-station-dot');
   private readonly orbitSubpoint = requireElement<HTMLElement>('#orbit-subpoint');
   private readonly orbitLight = requireElement<HTMLElement>('#orbit-light');
+  private readonly orbitPeriod = requireElement<HTMLElement>('#orbit-period');
+  private readonly orbitBeta = requireElement<HTMLElement>('#orbit-beta');
+  private readonly tickerPeriod = requireElement<HTMLElement>('#ticker-period');
+  private readonly tickerBeta = requireElement<HTMLElement>('#ticker-beta');
   private readonly mission = requireElement<HTMLElement>('#mission');
   private readonly missionVehicle = requireElement<HTMLElement>('#mission-vehicle');
   private readonly missionStage = requireElement<HTMLElement>('#mission-stage');
@@ -83,6 +101,11 @@ export class Hud {
   private readonly dossier = requireElement<HTMLElement>('#dossier');
   private readonly touchHint = requireElement<HTMLElement>('#touch-hint');
   private readonly cardNarrative = requireElement<HTMLElement>('#card-narrative');
+  private readonly shareLink = requireElement<HTMLButtonElement>('#share-link');
+  private readonly saveImage = requireElement<HTMLButtonElement>('#save-image');
+  private readonly fullscreenButton = requireElement<HTMLButtonElement>('#toggle-fullscreen');
+  private readonly toast = requireElement<HTMLElement>('#toast');
+  private toastTimer = 0;
 
   private readonly buttons = new Map<string, HTMLButtonElement>();
   private readonly indexItems = new Map<string, HTMLButtonElement>();
@@ -92,6 +115,8 @@ export class Hud {
   private readonly forward = new THREE.Vector3();
   private readonly projected = new THREE.Vector3();
   private readonly worldPosition = new THREE.Vector3();
+  private readonly toCamera = new THREE.Vector3();
+  private readonly labelLayout = new Map<string, LabelLayout>();
 
   private station: Station | undefined;
   private labelsVisible = true;
@@ -137,12 +162,7 @@ export class Hud {
         button.setAttribute('aria-pressed', String(enabled));
         this.callbacks.onAutoRotate(enabled);
       } else if (action === 'labels') {
-        this.labelsVisible = !this.labelsVisible;
-        button.classList.toggle('is-active', this.labelsVisible);
-        button.setAttribute('aria-pressed', String(this.labelsVisible));
-        this.labelsLayer.classList.toggle('is-off', !this.labelsVisible);
-        this.labelLines.classList.toggle('is-off', !this.labelsVisible);
-        this.labelsLayer.inert = !this.labelsVisible;
+        this.setLabelsVisible(!this.labelsVisible);
       } else if (action === 'warp') {
         this.callbacks.onCycleWarp();
       } else if (action === 'dock') {
@@ -182,13 +202,14 @@ export class Hud {
     requireElement<HTMLButtonElement>('#dossier-close').addEventListener('click', () => {
       this.setDossierOpen(false);
     });
+    this.shareLink.addEventListener('click', () => this.callbacks.onCopyLink());
+    this.saveImage.addEventListener('click', () => this.callbacks.onSaveImage());
+    this.fullscreenButton.addEventListener('click', () => this.callbacks.onToggleFullscreen());
     window.addEventListener('keydown', this.handleKeydown);
 
-    this.app.addEventListener(
-      'pointerdown',
-      () => this.touchHint.classList.remove('is-visible'),
-      { once: true },
-    );
+    this.app.addEventListener('pointerdown', () => this.touchHint.classList.remove('is-visible'), {
+      once: true,
+    });
 
     this.updateMissionDays();
     this.updateClock();
@@ -207,9 +228,18 @@ export class Hud {
     return this.activeId !== undefined || this.dossier.classList.contains('is-open');
   }
 
+  get activeModuleId(): string | undefined {
+    return this.activeId;
+  }
+
+  get labelsShown(): boolean {
+    return this.labelsVisible;
+  }
+
   dispose(): void {
     window.clearInterval(this.satelliteTimer);
     window.clearInterval(this.utcTimer);
+    window.clearTimeout(this.toastTimer);
     window.removeEventListener('keydown', this.handleKeydown);
     window.removeEventListener('resize', this.handleLabelResize);
   }
@@ -279,11 +309,51 @@ export class Hud {
     this.orbitButton.setAttribute('aria-pressed', String(enabled));
   }
 
-  /** 更新时间倍速按钮的文案与激活态。 */
+  /** 统一切换结构标注：同步按钮、引线层与无障碍状态。 */
+  setLabelsVisible(visible: boolean): void {
+    this.labelsVisible = visible;
+    this.labelsButton.classList.toggle('is-active', visible);
+    this.labelsButton.setAttribute('aria-pressed', String(visible));
+    this.labelsLayer.classList.toggle('is-off', !visible);
+    this.labelLines.classList.toggle('is-off', !visible);
+    this.labelsLayer.inert = !visible;
+    this.callbacks.onLabelsChange?.(visible);
+  }
+
+  /** 供深链接与快捷键复用：按 id 打开舱段档案卡并聚焦镜头。 */
+  openHotspot(id: string): boolean {
+    const hotspot = this.station?.hotspots.find((item) => item.id === id);
+    if (!hotspot) {
+      return false;
+    }
+    this.select(hotspot);
+    this.callbacks.onFocus(id);
+    return true;
+  }
+
+  /** 更新时间倍速按钮的文案与激活态；warp = 0 表示暂停，同样算激活态。 */
   setWarp(warp: number): void {
-    this.warpButton.textContent = `时间 ×${warp}`;
-    this.warpButton.classList.toggle('is-active', warp > 1);
-    this.warpButton.setAttribute('aria-pressed', String(warp > 1));
+    const paused = warp === 0;
+    const active = paused || warp > 1;
+    this.warpButton.textContent = paused ? '时间 暂停' : `时间 ×${warp}`;
+    this.warpButton.classList.toggle('is-active', active);
+    this.warpButton.setAttribute('aria-pressed', String(active));
+  }
+
+  /** 工具操作结果的非阻塞提示：复用同一个节点，重复调用会重置计时。 */
+  showToast(message: string, duration = 2400): void {
+    this.toast.textContent = message;
+    this.toast.classList.add('is-visible');
+    window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => {
+      this.toast.classList.remove('is-visible');
+    }, duration);
+  }
+
+  /** 全屏按钮文案与 aria-pressed 跟随浏览器实际状态。 */
+  setFullscreen(active: boolean): void {
+    this.fullscreenButton.textContent = active ? '退出全屏' : '全屏查看';
+    this.fullscreenButton.setAttribute('aria-pressed', String(active));
   }
 
   /** 每帧同步轨道遥测；文字读数按 0.4 s 节流，小图上的站体位置逐帧平滑。 */
@@ -314,6 +384,13 @@ export class Hud {
     const sunlit = telemetry.sunlight > 0.5;
     this.orbitLight.textContent = sunlit ? '日照' : '地影';
     this.orbitLight.classList.toggle('is-eclipse', !sunlit);
+
+    const period = telemetry.period.toFixed(1);
+    const beta = telemetry.beta.toFixed(1);
+    this.orbitPeriod.textContent = period;
+    this.orbitBeta.textContent = beta;
+    this.tickerPeriod.textContent = period;
+    this.tickerBeta.textContent = beta;
   }
 
   /** 对接任务面板：开始、逐阶段刷新、结束。 */
@@ -491,11 +568,6 @@ export class Hud {
     }, 460);
   }
 
-  failLoading(): void {
-    this.loader.classList.add('is-done');
-    this.errorPanel.hidden = false;
-  }
-
   /** WebGL 上下文丢失：暂停渲染循环并给出可恢复的提示。 */
   showContextLost(): void {
     this.loader.classList.add('is-done');
@@ -564,10 +636,9 @@ export class Hud {
       // 聚焦舱段时只保留当前标注与引线，其余引线会被纸卡遮住一半，
       // 只剩几条无主线的折线指向画面边缘，反而更乱。
       if (this.activeId !== undefined && hotspot.id !== this.activeId) {
-        button.classList.remove('is-visible');
-        this.setLabelFocusable(button, false);
-        line.style.display = 'none';
-        anchorPoint.style.display = 'none';
+        this.setLabelVisible(button, false);
+        this.setLineDisplay(line, false);
+        this.setLineDisplay(anchorPoint, false);
         continue;
       }
 
@@ -575,7 +646,8 @@ export class Hud {
       station.root.localToWorld(this.worldPosition);
 
       this.projected.copy(this.worldPosition).project(camera);
-      const facing = this.worldPosition.clone().sub(camera.position).dot(this.forward) > 0;
+      this.toCamera.copy(this.worldPosition).sub(camera.position);
+      const facing = this.toCamera.dot(this.forward) > 0;
       const inFrame =
         facing &&
         this.projected.z > -1 &&
@@ -584,20 +656,18 @@ export class Hud {
         Math.abs(this.projected.y) < 1.05;
 
       if (!inFrame) {
-        button.classList.remove('is-visible');
-        this.setLabelFocusable(button, false);
-        line.style.display = 'none';
-        anchorPoint.style.display = 'none';
+        this.setLabelVisible(button, false);
+        this.setLineDisplay(line, false);
+        this.setLineDisplay(anchorPoint, false);
         continue;
       }
 
       const anchorX = (this.projected.x * 0.5 + 0.5) * width;
       const anchorY = (-this.projected.y * 0.5 + 0.5) * height;
 
-      button.classList.add('is-visible');
-      this.setLabelFocusable(button, true);
-      line.style.display = '';
-      anchorPoint.style.display = '';
+      this.setLabelVisible(button, true);
+      this.setLineDisplay(line, true);
+      this.setLineDisplay(anchorPoint, true);
 
       candidates.push({
         button,
@@ -619,15 +689,13 @@ export class Hud {
 
       const top = side ? leftTop : rightTop;
       const available = bottomLimit - top;
-      const heights = items.map((item) => (this.labelSize.get(item.button.dataset.id ?? '')?.height ?? 20));
+      const heights = items.map(
+        (item) => this.labelSize.get(item.button.dataset.id ?? '')?.height ?? 20,
+      );
       const tallest = Math.max(...heights, 18);
       const gap =
         items.length > 1
-          ? THREE.MathUtils.clamp(
-              (available - items.length * tallest) / (items.length - 1),
-              4,
-              22,
-            )
+          ? THREE.MathUtils.clamp((available - items.length * tallest) / (items.length - 1), 4, 22)
           : 0;
 
       // 先按锚点高度顺排，再回推一次，保证整列不越过底栏
@@ -638,7 +706,8 @@ export class Hud {
         positions.push(y);
         cursor = y + tallest + gap;
       }
-      const overflow = positions.length > 0 ? positions[positions.length - 1]! + tallest / 2 - bottomLimit : 0;
+      const overflow =
+        positions.length > 0 ? positions[positions.length - 1]! + tallest / 2 - bottomLimit : 0;
       if (overflow > 0) {
         for (let index = 0; index < positions.length; index += 1) {
           positions[index] = Math.max(top + tallest / 2, positions[index]! - overflow);
@@ -649,25 +718,67 @@ export class Hud {
         const y = THREE.MathUtils.clamp(positions[index]!, top + tallest / 2, bottomLimit);
         const size = this.labelSize.get(item.button.dataset.id ?? '') ?? { width: 96, height: 20 };
         const labelWidth = Math.min(size.width, columnWidth);
+        const id = item.button.dataset.id ?? '';
 
-        item.button.classList.toggle('is-left', side);
-        item.button.classList.toggle('is-right', !side);
-        item.button.style.left = side
+        if (item.button.classList.contains('is-left') !== side) {
+          item.button.classList.toggle('is-left', side);
+          item.button.classList.toggle('is-right', !side);
+        }
+
+        let layout = this.labelLayout.get(id);
+        if (!layout) {
+          layout = { left: '', top: '', points: '', anchor: '' };
+          this.labelLayout.set(id, layout);
+        }
+
+        const leftValue = side
           ? `${(leftInner - labelWidth).toFixed(1)}px`
           : `${rightInner.toFixed(1)}px`;
-        item.button.style.top = `${y.toFixed(1)}px`;
+        if (layout.left !== leftValue) {
+          layout.left = leftValue;
+          item.button.style.left = leftValue;
+        }
+        const topValue = `${y.toFixed(1)}px`;
+        if (layout.top !== topValue) {
+          layout.top = topValue;
+          item.button.style.top = topValue;
+        }
 
         const elbowX = side ? leftInner + 7 : rightInner - 7;
         const endX = side ? leftInner : rightInner;
-        item.line.setAttribute(
-          'points',
-          `${item.anchorX.toFixed(1)},${item.anchorY.toFixed(1)} ${elbowX.toFixed(1)},${y.toFixed(
-            1,
-          )} ${endX.toFixed(1)},${y.toFixed(1)}`,
-        );
-        item.anchorPoint.setAttribute('cx', item.anchorX.toFixed(1));
-        item.anchorPoint.setAttribute('cy', item.anchorY.toFixed(1));
+        const points = `${item.anchorX.toFixed(1)},${item.anchorY.toFixed(1)} ${elbowX.toFixed(
+          1,
+        )},${y.toFixed(1)} ${endX.toFixed(1)},${y.toFixed(1)}`;
+        if (layout.points !== points) {
+          layout.points = points;
+          item.line.setAttribute('points', points);
+        }
+
+        const anchorCx = item.anchorX.toFixed(1);
+        const anchorCy = item.anchorY.toFixed(1);
+        const anchor = `${anchorCx},${anchorCy}`;
+        if (layout.anchor !== anchor) {
+          layout.anchor = anchor;
+          item.anchorPoint.setAttribute('cx', anchorCx);
+          item.anchorPoint.setAttribute('cy', anchorCy);
+        }
       });
+    }
+  }
+
+  /** 标注可见性只在状态变化时写 class，并同步 Tab 可达性。 */
+  private setLabelVisible(button: HTMLButtonElement, visible: boolean): void {
+    if (button.classList.contains('is-visible') !== visible) {
+      button.classList.toggle('is-visible', visible);
+    }
+    this.setLabelFocusable(button, visible);
+  }
+
+  /** 引线与锚点只在显示状态变化时写样式。 */
+  private setLineDisplay(element: SVGElement, visible: boolean): void {
+    const display = visible ? '' : 'none';
+    if (element.style.display !== display) {
+      element.style.display = display;
     }
   }
 
@@ -685,7 +796,8 @@ export class Hud {
   }
 
   private select(hotspot: Hotspot): void {
-    this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.activeId = hotspot.id;
     for (const [id, button] of this.buttons) {
       button.classList.toggle('is-active', id === hotspot.id);
@@ -717,6 +829,7 @@ export class Hud {
     this.card.inert = false;
     this.app.classList.add('app-is-focused');
     this.cardClose.focus({ preventScroll: true });
+    this.callbacks.onSelectionChange?.(hotspot.id);
   }
 
   private clearSelection(): void {
@@ -737,6 +850,7 @@ export class Hud {
       this.previousFocus.focus({ preventScroll: true });
     }
     this.previousFocus = null;
+    this.callbacks.onSelectionChange?.(undefined);
   }
 
   /** 只让可见且当前选中的标注进入 Tab 序列，避免键盘落到隐藏按钮上。 */

@@ -293,10 +293,6 @@ export class OrbitSimulation {
     };
   }
 
-  get sunlit(): boolean {
-    return this.sunlitValue > 0.5;
-  }
-
   get sunRadiance(): number {
     return this.sunlitValue;
   }

@@ -18,12 +18,12 @@ interface NavigatorWithHints extends Navigator {
  * 按设备内存、核心数、指针类型选择画质档位。
  * 规则保持简单、可预测：命中低档条件即停，避免同一台设备在不同浏览器里跳档。
  */
-export function detectQuality(): QualitySettings {
-  const dpr = typeof window.devicePixelRatio === 'number' ? window.devicePixelRatio : 1;
-  const memory = (navigator as NavigatorWithHints).deviceMemory ?? 8;
-  const cores = navigator.hardwareConcurrency ?? 8;
-  const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-
+export function qualityFor(
+  memory: number,
+  cores: number,
+  coarse: boolean,
+  dpr: number,
+): QualitySettings {
   if (memory <= 4 || cores <= 4 || coarse) {
     return {
       tier: 'low',
@@ -51,4 +51,15 @@ export function detectQuality(): QualitySettings {
     bloom: true,
     shadowMapSize: 2048,
   };
+}
+
+/** 读取当前设备参数并给出画质档位。 */
+export function detectQuality(): QualitySettings {
+  const dpr = typeof window.devicePixelRatio === 'number' ? window.devicePixelRatio : 1;
+  const memory = (navigator as NavigatorWithHints).deviceMemory ?? 8;
+  const cores = navigator.hardwareConcurrency ?? 8;
+  const coarse =
+    typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+
+  return qualityFor(memory, cores, coarse, dpr);
 }

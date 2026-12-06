@@ -3,15 +3,6 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { StationMaterials } from '../scene/materials';
 import { createGlowTexture } from '../scene/textures';
 
-export function applyShadow(object: THREE.Object3D, cast = true, receive = true): void {
-  object.traverse((child) => {
-    if (child instanceof THREE.Mesh) {
-      child.castShadow = cast;
-      child.receiveShadow = receive;
-    }
-  });
-}
-
 export function cylinderX(
   radiusTop: number,
   radiusBottom: number,
@@ -100,66 +91,6 @@ export function strut(
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
-}
-
-/** 三角截面桁架梁，沿局部 +X 方向延伸。 */
-export function createLatticeBeam(
-  length: number,
-  side: number,
-  bays: number,
-  material: THREE.Material,
-  radius = 0.038,
-): THREE.Group {
-  const group = new THREE.Group();
-  const ringOffset = side * 0.5;
-  const nodes: THREE.Vector3[][] = [];
-
-  for (let bay = 0; bay <= bays; bay += 1) {
-    const x = (bay / bays) * length;
-    nodes.push(
-      [90, 210, 330].map((degrees) => {
-        const angle = THREE.MathUtils.degToRad(degrees);
-        return new THREE.Vector3(x, Math.cos(angle) * ringOffset, Math.sin(angle) * ringOffset);
-      }),
-    );
-  }
-
-  for (let bay = 0; bay < bays; bay += 1) {
-    const start = nodes[bay];
-    const end = nodes[bay + 1];
-    if (!start || !end) {
-      continue;
-    }
-    for (let index = 0; index < 3; index += 1) {
-      const a = start[index];
-      const b = end[index];
-      if (!a || !b) {
-        continue;
-      }
-      group.add(strut(a, b, radius, material, 6));
-    }
-    for (let index = 0; index < 3; index += 1) {
-      const a = start[index];
-      const b = end[(index + 1) % 3];
-      if (!a || !b) {
-        continue;
-      }
-      group.add(strut(a, b, radius * 0.72, material, 5));
-    }
-  }
-
-  for (const ring of nodes) {
-    for (let index = 0; index < 3; index += 1) {
-      const a = ring[index];
-      const b = ring[(index + 1) % 3];
-      if (!a || !b) {
-        continue;
-      }
-      group.add(strut(a, b, radius * 0.72, material, 5));
-    }
-  }
-
-  return group;
 }
 
 /** 对接机构，沿局部 +X 方向，基座位于原点。 */

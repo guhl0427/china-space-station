@@ -91,6 +91,8 @@
           <div class="orbit-diagram__readout">
             <span>星下点 <b id="orbit-subpoint">—</b></span>
             <span>光照 <b id="orbit-light">日照</b></span>
+            <span>周期 <b id="orbit-period">92.2</b> min</span>
+            <span>太阳 β <b id="orbit-beta">—</b>°</span>
           </div>
         </div>
         <footer class="telemetry__foot">
@@ -130,9 +132,7 @@
         <p class="module-card__desc" id="card-desc"></p>
         <dl class="module-card__narrative" id="card-narrative"></dl>
         <dl class="module-card__specs" id="card-specs"></dl>
-        <div class="module-card__stamp" aria-hidden="true">
-          <b>中国航天</b><i>CMSA</i>
-        </div>
+        <div class="module-card__stamp" aria-hidden="true"><b>中国航天</b><i>CMSA</i></div>
       </aside>
 
       <aside id="mission" class="mission" aria-hidden="true">
@@ -158,10 +158,20 @@
       <p id="mission-live" class="sr-only" aria-live="polite"></p>
 
       <nav class="controls" aria-label="视图控制">
-        <button class="controls__btn is-active" type="button" data-action="orbit" aria-pressed="true">
+        <button
+          class="controls__btn is-active"
+          type="button"
+          data-action="orbit"
+          aria-pressed="true"
+        >
           自动环绕
         </button>
-        <button class="controls__btn is-active" type="button" data-action="labels" aria-pressed="true">
+        <button
+          class="controls__btn is-active"
+          type="button"
+          data-action="labels"
+          aria-pressed="true"
+        >
           结构标注
         </button>
         <button class="controls__btn" type="button" data-action="warp">时间 ×1</button>
@@ -194,7 +204,10 @@
           <span>尺度对照</span>
           <span class="dossier__en">SCALE &amp; SOURCES</span>
         </header>
-        <p class="dossier__lead">站体按 1 场景单位 = 1 米等比搭建；地球为保留构图按约 1/1000 缩放，不参与尺寸比较。现实里很难直观感受“55 米”，把它和熟悉的东西放在一起就有了参照。</p>
+        <p class="dossier__lead">
+          站体按 1 场景单位 = 1 米等比搭建；地球为保留构图按约 1/1000
+          缩放，不参与尺寸比较。现实里很难直观感受“55 米”，把它和熟悉的东西放在一起就有了参照。
+        </p>
         <div class="scale">
           <div class="scale__row scale__row--hero">
             <span class="scale__name">天宫全站</span>
@@ -230,24 +243,53 @@
         <dl class="dossier__notes">
           <div>
             <dt>尺寸口径</dt>
-            <dd>舱段长度、直径与翼展依据中国载人航天工程办公室、中国航天科技集团公开资料整理，站体按 1 单位 = 1 米搭建；神舟、天舟按公开总长与最大直径校准。地球为构图需要按约 1/1000 缩放。</dd>
+            <dd>
+              舱段长度、直径与翼展依据中国载人航天工程办公室、中国航天科技集团公开资料整理，站体按 1
+              单位 = 1 米搭建；神舟、天舟按公开总长与最大直径校准。地球为构图需要按约 1/1000 缩放。
+            </dd>
           </div>
           <div>
             <dt>构型口径</dt>
-            <dd>采用 2022 年 11 月三舱 T 字基本构型。神舟、天舟的停靠位置为典型状态示意，不代表某一时刻的真实在轨状态。</dd>
+            <dd>
+              采用 2022 年 11 月三舱 T
+              字基本构型。神舟、天舟的停靠位置为典型状态示意，不代表某一时刻的真实在轨状态。
+            </dd>
           </div>
           <div>
             <dt>轨道口径</dt>
-            <dd>高度、速度、倾角与星下点由公开轨道根数推算，用于科普演示，不是实时测控数据；在轨天数自 2021-04-29 天和核心舱发射起算。</dd>
+            <dd>
+              高度、速度、倾角与星下点由公开轨道根数推算，用于科普演示，不是实时测控数据；在轨天数自
+              2021-04-29 天和核心舱发射起算。
+            </dd>
           </div>
           <div>
             <dt>演示口径</dt>
-            <dd>交会对接的时间与距离经过压缩，阶段划分参考公开任务流程，仅用于说明过程，不对应真实飞行时序。</dd>
+            <dd>
+              交会对接的时间与距离经过压缩，阶段划分参考公开任务流程，仅用于说明过程，不对应真实飞行时序。
+            </dd>
           </div>
         </dl>
+        <div class="dossier__tools" role="group" aria-label="视图工具">
+          <button class="dossier__tool" type="button" id="share-link">复制链接</button>
+          <button class="dossier__tool" type="button" id="save-image">保存三维画面</button>
+          <button class="dossier__tool" type="button" id="toggle-fullscreen" aria-pressed="false">
+            全屏查看
+          </button>
+        </div>
+        <section class="dossier__shortcuts" aria-label="键盘快捷键">
+          <h3>键盘快捷键</h3>
+          <ul>
+            <li><kbd>1</kbd>–<kbd>7</kbd> 聚焦舱段</li>
+            <li><kbd>O</kbd> 自动环绕 <kbd>L</kbd> 结构标注 <kbd>W</kbd> 时间倍速</li>
+            <li><kbd>T</kbd> 导览 <kbd>D</kbd> 对接 <kbd>R</kbd> 重置视角</li>
+            <li><kbd>S</kbd> 截图 <kbd>C</kbd> 复制链接 <kbd>F</kbd> 全屏</li>
+            <li><kbd>Space</kbd> 暂停/继续 <kbd>Esc</kbd> 关闭浮层</li>
+          </ul>
+        </section>
       </section>
 
       <div class="touch-hint" id="touch-hint" aria-hidden="true">单指拖动旋转 · 双指捏合缩放</div>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
       <nav class="index" aria-label="舱段索引">
         <div class="index__head">
@@ -259,6 +301,8 @@
             <span>ALT <b id="ticker-altitude">389.2</b><i>km</i></span>
             <span>VEL <b id="ticker-velocity">7.68</b><i>km/s</i></span>
             <span>INC <b>41.5°</b></span>
+            <span>PER <b id="ticker-period">92.2</b><i>min</i></span>
+            <span>β <b id="ticker-beta">—</b><i>°</i></span>
             <span>UTC <b id="ticker-clock">--:--:--</b></span>
           </span>
         </div>
@@ -290,12 +334,15 @@
 
       <div id="error" class="error" hidden>
         <h2 id="error-title">无法初始化三维场景</h2>
-        <p id="error-body">当前浏览器或设备不支持 WebGL 2，请使用最新版 Chrome、Edge 或 Safari 访问。</p>
+        <p id="error-body">
+          当前浏览器或设备不支持 WebGL 2，请使用最新版 Chrome、Edge 或 Safari 访问。
+        </p>
       </div>
     </div>
     <noscript>
       <div class="noscript">
-        本页需要 JavaScript 与 WebGL 2 才能显示三维空间站。中国空间站由天和核心舱、问天实验舱、梦天实验舱构成三舱 T
+        本页需要 JavaScript 与 WebGL 2
+        才能显示三维空间站。中国空间站由天和核心舱、问天实验舱、梦天实验舱构成三舱 T
         字构型，额定乘组 3 人，轨道高度约 389 km，倾角 41.5°。
       </div>
     </noscript>

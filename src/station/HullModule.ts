@@ -195,27 +195,3 @@ export function createHullModule(options: HullModuleOptions): THREE.Group {
 
   return group;
 }
-
-/** 舱段端部的锥形对接适配器，沿 +X 收窄。 */
-export function createDockingAdapter(
-  radiusStart: number,
-  radiusEnd: number,
-  length: number,
-  materials: StationMaterials,
-): THREE.Group {
-  const group = new THREE.Group();
-
-  const cone = cylinderX(radiusEnd, radiusStart, length, materials.hull, 64);
-  cone.position.x = length / 2;
-  group.add(cone);
-
-  const collar = ringX(radiusStart, 0.05, materials.silver, 64);
-  collar.position.x = 0.01;
-  group.add(collar);
-
-  const neck = cylinderX(radiusEnd + 0.02, radiusEnd + 0.02, 0.24, materials.gold, 64);
-  neck.position.x = length + 0.12;
-  group.add(neck);
-
-  return group;
-}

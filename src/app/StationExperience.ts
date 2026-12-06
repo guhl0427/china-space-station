@@ -8,6 +8,16 @@ import { createStationMaterials } from '../scene/materials';
 import { yieldToMain } from '../scene/textures';
 import { Station } from '../station/Station';
 import { Hud } from '../ui/Hud';
+import {
+  DOCKING_DURATION,
+  DOCKING_STAGES,
+  dockingProgressAt,
+  dockingSeparationAt,
+  dockingStageIndexAt,
+  easeInOutCubic,
+} from './docking';
+import { WARP_STEPS, parseViewState, serializeViewState } from './viewState';
+import type { ViewState } from './viewState';
 
 const OVERVIEW_POSITION = new THREE.Vector3(80, 41, 72);
 // 注视点略低于构型几何中心：把模型整体抬到画面上半部，避开底部舱段索引栏
@@ -41,57 +51,6 @@ interface DockingState {
   paused: boolean;
   speed: number;
 }
-
-interface DockingStage {
-  name: string;
-  desc: string;
-  /** 该阶段结束的时间点（秒），最后一阶段用 Infinity。 */
-  until: number;
-}
-
-/** 交会对接的科普阶段划分：时间经过压缩，仅用于说明过程。 */
-const DOCKING_STAGES: DockingStage[] = [
-  {
-    name: '分离撤离',
-    desc: '飞船从端口分离，退到安全距离，为再次接近留出空间。',
-    until: 4,
-  },
-  {
-    name: '远距离导引',
-    desc: '飞船与地面协同修正相对位置，把误差收敛到预定走廊内。',
-    until: 6,
-  },
-  {
-    name: '远距离接近',
-    desc: '飞船沿对接轴自主接近，雷达与光学敏感器接力测量相对距离和姿态。',
-    until: 15,
-  },
-  {
-    name: '停泊点 · 30 m',
-    desc: '在 30 米停泊点悬停确认状态，航天员与地面可以决定中止或继续。',
-    until: 18,
-  },
-  {
-    name: '最终逼近',
-    desc: '以厘米级精度沿轴向贴近，接近速度降到每秒几厘米。',
-    until: 25,
-  },
-  {
-    name: '接触捕获',
-    desc: '对接环接触并锁紧，缓冲机构吸收残余的相对速度。',
-    until: 26.5,
-  },
-  {
-    name: '锁紧完成',
-    desc: '完成机械锁紧与密封检查，两艘飞行器成为一体。',
-    until: 28,
-  },
-  {
-    name: '对接完成',
-    desc: '通道打开，航天员或货物可以进入空间站。',
-    until: Number.POSITIVE_INFINITY,
-  },
-];
 
 interface TourStep {
   focusId?: string;
@@ -150,9 +109,6 @@ const TOUR_STEPS: TourStep[] = [
   },
 ];
 
-const easeInOutCubic = (value: number): number =>
-  value < 0.5 ? 4 * value * value * value : 1 - Math.pow(-2 * value + 2, 3) / 2;
-
 const easeOutQuint = (value: number): number => 1 - Math.pow(1 - value, 5);
 
 /** 等待浏览器完成一次绘制，保证加载界面先出现在屏幕上再开始重活。 */
@@ -169,10 +125,11 @@ export class StationExperience {
   private readonly timer = new THREE.Timer();
   private readonly manager = new THREE.LoadingManager();
   private readonly orbit = new OrbitSimulation();
-  private readonly warpSteps = [1, 60, 600];
+  private readonly warpSteps = WARP_STEPS;
   // 默认按真实时间运行：初始布光与原设计一致，观众不会一进来就撞进地影；
-  // 需要看轨道演化时点“时间”按钮切到 60× / 600×。
-  private warpIndex = 0;
+  // 需要暂停或加快轨道演化时点“时间”按钮。
+  private warpIndex = 1;
+  private lastWarp = 1;
   private readonly directorPosition = new THREE.Vector3();
   private readonly directorTarget = new THREE.Vector3();
   private readonly directorShift = new THREE.Vector3();
@@ -212,6 +169,8 @@ export class StationExperience {
   private reducedMotion = this.motionQuery.matches;
   private loaded = false;
   private introPlayed = false;
+  private pendingViewState: ViewState | undefined;
+  private applyingViewState = false;
   private loadFallback = 0;
   private animationFrame = 0;
   private progress = 0;
@@ -224,6 +183,8 @@ export class StationExperience {
       powerPreference: 'high-performance',
       alpha: false,
       stencil: false,
+      // 截图需要从 canvas 读回像素：渲染后缓冲必须保留到 toDataURL 调用
+      preserveDrawingBuffer: true,
     });
     this.renderer.setPixelRatio(this.quality.pixelRatio);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -272,10 +233,7 @@ export class StationExperience {
 
     this.hud = new Hud({
       onAutoRotate: (enabled) => {
-        this.autoRotateEnabled = enabled;
-        if (!this.tween.active) {
-          this.controls.autoRotate = enabled;
-        }
+        this.setAutoRotate(enabled);
       },
       onResetView: () => {
         // 对接演示期间镜头锁在飞船上，重置视角不抢镜；任务结束会自动回全景
@@ -290,6 +248,7 @@ export class StationExperience {
         }
         this.lastInteraction = performance.now();
         this.focusHotspot(id);
+        this.syncViewState();
       },
       onCycleWarp: () => {
         this.cycleWarp();
@@ -318,8 +277,23 @@ export class StationExperience {
       onMissionCancel: () => {
         this.cancelDocking();
       },
+      onSelectionChange: () => {
+        this.syncViewState();
+      },
+      onLabelsChange: () => {
+        this.syncViewState();
+      },
+      onCopyLink: () => {
+        void this.copyViewLink();
+      },
+      onSaveImage: () => {
+        this.captureScreenshot();
+      },
+      onToggleFullscreen: () => {
+        this.toggleFullscreen();
+      },
     });
-    this.hud.setWarp(this.warpSteps[this.warpIndex]!);
+    this.setWarp(this.warpSteps[this.warpIndex]!);
     this.reportProgress(0.04);
 
     if (this.reducedMotion) {
@@ -331,6 +305,7 @@ export class StationExperience {
     // 任何界面点击都算一次交互，避免用户在读卡片时被空闲逻辑切回全景
     document.addEventListener('pointerdown', this.handleInteraction);
     document.addEventListener('keydown', this.handleInteraction);
+    window.addEventListener('keydown', this.handleGlobalKeydown);
     this.canvas.addEventListener('pointerdown', this.handleUserInterrupt);
     this.canvas.addEventListener('wheel', this.handleInteraction, { passive: true });
     this.canvas.addEventListener('webglcontextlost', this.handleContextLost);
@@ -338,6 +313,7 @@ export class StationExperience {
     this.canvas.addEventListener('keydown', this.handleCanvasKeydown);
     this.motionQuery.addEventListener('change', this.handleMotionPreferenceChange);
     this.controls.addEventListener('start', this.handleUserInterrupt);
+    document.addEventListener('fullscreenchange', this.handleFullscreenChange);
 
     this.lastInteraction = performance.now();
     this.handleResize();
@@ -365,6 +341,10 @@ export class StationExperience {
     this.station = new Station(materials);
     this.scene.add(this.station.root);
     this.hud.bindStation(this.station);
+    this.pendingViewState = parseViewState(
+      window.location.hash,
+      this.station.hotspots.map((hotspot) => hotspot.id),
+    );
     this.reportProgress(0.55);
     await yieldToMain();
     if (this.disposed) {
@@ -459,7 +439,7 @@ export class StationExperience {
       this.controls.target.copy(OVERVIEW_TARGET);
       this.controls.update();
     }
-  }
+  };
 
   /** 统一按当前画质档位与自适应缩放设置渲染尺寸。 */
   private applyViewportSize(): void {
@@ -627,6 +607,106 @@ export class StationExperience {
     this.lastInteraction = performance.now();
   };
 
+  /** 页面级快捷键：舱段聚焦、视图开关、工具动作与暂停，复用已有状态机方法。 */
+  private readonly handleGlobalKeydown = (event: KeyboardEvent): void => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) {
+      return;
+    }
+
+    const target = event.target;
+    if (target instanceof Element) {
+      if (target.closest('input, textarea, select, [contenteditable="true"]') !== null) {
+        return;
+      }
+      // 按钮与链接上的 Space/Enter 属于原生激活，页面快捷键不抢
+      if (
+        (event.key === ' ' || event.key === 'Spacebar' || event.key === 'Enter') &&
+        target.closest('button, a') !== null
+      ) {
+        return;
+      }
+    }
+
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (this.tour) {
+        this.exitTour();
+      } else if (this.hud.isOverlayOpen) {
+        this.hud.dismissCard();
+      }
+      return;
+    }
+
+    if (event.key === ' ' || event.key === 'Spacebar') {
+      event.preventDefault();
+      if (this.docking) {
+        this.toggleMissionPause();
+        return;
+      }
+      if (this.tour) {
+        this.tour.playing = !this.tour.playing;
+        this.hud.setTourPlaying(this.tour.playing);
+        return;
+      }
+      if (this.warpSteps[this.warpIndex] === 0) {
+        this.setWarp(this.lastWarp);
+      } else {
+        this.setWarp(0);
+      }
+      return;
+    }
+
+    if (/^[1-7]$/.test(event.key)) {
+      if (this.docking) {
+        return;
+      }
+      const hotspot = this.station?.hotspots[Number(event.key) - 1];
+      if (!hotspot) {
+        return;
+      }
+      event.preventDefault();
+      this.hud.openHotspot(hotspot.id);
+      return;
+    }
+
+    switch (event.key.toLowerCase()) {
+      case 'o':
+        this.setAutoRotate(!this.autoRotateEnabled);
+        break;
+      case 'l':
+        this.hud.setLabelsVisible(!this.hud.labelsShown);
+        break;
+      case 'w':
+        this.cycleWarp();
+        break;
+      case 't':
+        this.toggleTour();
+        break;
+      case 'd':
+        this.startDocking();
+        break;
+      case 'r':
+        if (this.docking) {
+          return;
+        }
+        this.hud.dismissCard();
+        this.focusOverview(1.7);
+        break;
+      case 's':
+        this.captureScreenshot();
+        break;
+      case 'c':
+        void this.copyViewLink();
+        break;
+      case 'f':
+        this.toggleFullscreen();
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+  };
+
   private readonly handleUserInterrupt = (): void => {
     this.lastInteraction = performance.now();
     // 导览中拖拽只暂停讲解，不打断镜头；镜头转场期间拖拽同样先停住
@@ -649,20 +729,22 @@ export class StationExperience {
     this.timer.update(timestamp);
     const frameDelta = Math.min(this.timer.getDelta(), 1);
     const delta = Math.min(frameDelta, 0.05);
-    this.elapsed += delta;
+    const warp = this.warpSteps[this.warpIndex]!;
+    const paused = warp === 0;
+    // 暂停时冻结仿真时间：轨道相位、星下点、地影、机械臂巡检、云层漂移
+    // 与太阳翼对日角全部停住；相机、对接、导览与后期颗粒照常运行。
+    if (!paused) {
+      this.elapsed += delta;
+    }
+    const simDelta = paused ? 0 : delta;
     this.updateAdaptiveQuality(frameDelta);
 
-    this.orbit.advance(frameDelta, this.warpSteps[this.warpIndex]!);
-    this.station?.update(this.elapsed, delta, this.orbit.sunScene);
-    this.environment?.update(
-      this.elapsed,
-      this.orbit.sunScene,
-      this.orbit.sunRadiance,
-      {
-        latitude: this.orbit.telemetry.latitude,
-        longitude: this.orbit.telemetry.longitude,
-      },
-    );
+    this.orbit.advance(frameDelta, warp);
+    this.station?.update(this.elapsed, simDelta, this.orbit.sunScene);
+    this.environment?.update(this.elapsed, this.orbit.sunScene, this.orbit.sunRadiance, {
+      latitude: this.orbit.telemetry.latitude,
+      longitude: this.orbit.telemetry.longitude,
+    });
     this.hud.setOrbit(this.orbit.telemetry);
     this.updateDocking(delta);
     this.updateTour(delta);
@@ -671,7 +753,13 @@ export class StationExperience {
     if (this.loaded && !this.introPlayed) {
       this.introPlayed = true;
       this.hud.finishLoading();
-      this.playIntro();
+      const state = this.pendingViewState;
+      if (state !== undefined && Object.keys(state).length > 0) {
+        // 有可恢复的视图深链接时跳过入场推镜，直接落到目标视图
+        this.applyViewState(state);
+      } else {
+        this.playIntro();
+      }
     }
 
     if (this.docking) {
@@ -719,6 +807,38 @@ export class StationExperience {
       this.controls.enabled = true;
       this.controls.autoRotate = this.autoRotateEnabled;
     });
+  }
+
+  /** 应用 URL 深链接状态：跳过入场推镜，先落全景再逐项恢复。 */
+  private applyViewState(state: ViewState): void {
+    this.applyingViewState = true;
+
+    this.controls.enabled = true;
+    this.controls.autoRotate = false;
+    this.camera.position.copy(this.overviewPosition());
+    this.controls.target.copy(OVERVIEW_TARGET);
+    this.controls.update();
+
+    if (state.labels !== undefined) {
+      this.hud.setLabelsVisible(state.labels);
+    }
+    if (state.rotate !== undefined) {
+      this.autoRotateEnabled = state.rotate;
+      this.hud.setAutoRotate(state.rotate);
+    }
+    if (state.moduleId) {
+      this.hud.openHotspot(state.moduleId);
+    }
+    // 倍速放在最后：打开舱段会触发转场，避免被后续镜头操作覆盖
+    if (state.warp !== undefined) {
+      this.setWarp(state.warp);
+    }
+    if (!state.moduleId) {
+      this.controls.autoRotate = this.autoRotateEnabled;
+    }
+
+    this.applyingViewState = false;
+    this.syncViewState();
   }
 
   private focusOverview(duration: number): void {
@@ -791,9 +911,132 @@ export class StationExperience {
   }
 
   private cycleWarp(): void {
-    this.warpIndex = (this.warpIndex + 1) % this.warpSteps.length;
-    this.hud.setWarp(this.warpSteps[this.warpIndex]!);
+    const next = this.warpSteps[(this.warpIndex + 1) % this.warpSteps.length]!;
+    this.setWarp(next);
   }
+
+  /** 统一入口：定位倍速档位、记住上一个非零倍速并同步按钮。 */
+  private setWarp(value: number): void {
+    const index = this.warpSteps.indexOf(value);
+    if (index < 0) {
+      return;
+    }
+    this.warpIndex = index;
+    if (value !== 0) {
+      this.lastWarp = value;
+    }
+    this.hud.setWarp(value);
+    this.syncViewState();
+  }
+
+  /** 把当前视图状态写回地址栏；构造期 station 尚未创建时直接跳过。 */
+  private syncViewState(): void {
+    if (!this.station || this.applyingViewState) {
+      return;
+    }
+
+    const state: ViewState = {};
+    const moduleId = this.hud.activeModuleId;
+    if (moduleId !== undefined) {
+      state.moduleId = moduleId;
+    }
+    state.warp = this.warpSteps[this.warpIndex]!;
+    state.labels = this.hud.labelsShown;
+    state.rotate = this.autoRotateEnabled;
+
+    const hash = serializeViewState(state);
+    window.history.replaceState(null, '', window.location.pathname + window.location.search + hash);
+  }
+
+  /** 自动环绕的唯一入口：按钮与快捷键都走这里，避免两套状态。 */
+  private setAutoRotate(enabled: boolean): void {
+    this.autoRotateEnabled = enabled;
+    this.hud.setAutoRotate(enabled);
+    if (!this.tween.active && !this.tour && !this.docking) {
+      this.controls.autoRotate = enabled;
+    }
+    this.syncViewState();
+  }
+
+  /** 复制当前完整地址：优先异步剪贴板 API，失败时退回临时 textarea。 */
+  private async copyViewLink(): Promise<void> {
+    this.syncViewState();
+    const url = window.location.href;
+
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(url);
+        this.hud.showToast('链接已复制');
+        return;
+      } catch {
+        // 权限被拒或非安全上下文：继续尝试旧接口
+      }
+    }
+
+    const textarea = document.createElement('textarea');
+    textarea.value = url;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.top = '-1000px';
+    textarea.style.opacity = '0';
+    document.body.append(textarea);
+    textarea.select();
+
+    let copied: boolean;
+    try {
+      copied = document.execCommand('copy');
+    } catch {
+      copied = false;
+    }
+    textarea.remove();
+
+    if (copied) {
+      this.hud.showToast('链接已复制');
+    } else {
+      this.hud.showToast('复制失败，请手动复制地址栏');
+    }
+  }
+
+  /** 先把最新一帧渲染到屏幕，再从 canvas 读回 PNG 并触发下载。 */
+  private captureScreenshot(): void {
+    this.post?.render(0);
+    try {
+      const dataUrl = this.renderer.domElement.toDataURL('image/png');
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = `tiangong-${stamp}.png`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      this.hud.showToast('三维画面已保存');
+    } catch {
+      this.hud.showToast('当前浏览器无法保存画面');
+    }
+  }
+
+  private toggleFullscreen(): void {
+    if (document.fullscreenElement !== null) {
+      const exit = document.exitFullscreen?.();
+      if (exit === undefined) {
+        this.hud.showToast('当前浏览器不支持全屏');
+        return;
+      }
+      exit.catch(() => this.hud.showToast('当前浏览器不支持全屏'));
+      return;
+    }
+
+    const request = document.documentElement.requestFullscreen?.();
+    if (request === undefined) {
+      this.hud.showToast('当前浏览器不支持全屏');
+      return;
+    }
+    request.catch(() => this.hud.showToast('当前浏览器不支持全屏'));
+  }
+
+  private readonly handleFullscreenChange = (): void => {
+    this.hud.setFullscreen(document.fullscreenElement !== null);
+  };
 
   /**
    * 对接演示：神舟与天舟交替出场，各自从靠泊状态撤离到 120 m，
@@ -849,36 +1092,14 @@ export class StationExperience {
       state.elapsed += rawDelta * state.speed;
     }
     const t = state.elapsed;
-    let separation = 0;
-
-    if (t < 4) {
-      separation = easeInOutCubic(t / 4) * 120;
-    } else if (t < 6) {
-      separation = 120;
-    } else if (t < 15) {
-      separation = 120 - 90 * easeInOutCubic((t - 6) / 9);
-    } else if (t < 18) {
-      separation = 30;
-    } else if (t < 25) {
-      separation = 30 * (1 - easeInOutCubic((t - 18) / 7));
-    }
-
-    const stageIndex = Math.max(
-      0,
-      DOCKING_STAGES.findIndex((stage) => t < stage.until),
-    );
+    const separation = dockingSeparationAt(t);
+    const stageIndex = dockingStageIndexAt(t);
     const stage = DOCKING_STAGES[stageIndex]!;
 
     station.setShipSeparation(state.vehicle, separation);
-    this.hud.updateMission(
-      stageIndex,
-      stage.name,
-      stage.desc,
-      separation,
-      Math.min(t / 28, 1),
-    );
+    this.hud.updateMission(stageIndex, stage.name, stage.desc, separation, dockingProgressAt(t));
 
-    if (t >= 28) {
+    if (t >= DOCKING_DURATION) {
       this.docking = undefined;
       this.hud.setMissionOverlay(false);
       this.hud.endMission();
@@ -1109,6 +1330,7 @@ export class StationExperience {
     window.removeEventListener('resize', this.handleResize);
     document.removeEventListener('pointerdown', this.handleInteraction);
     document.removeEventListener('keydown', this.handleInteraction);
+    window.removeEventListener('keydown', this.handleGlobalKeydown);
     this.canvas.removeEventListener('pointerdown', this.handleUserInterrupt);
     this.canvas.removeEventListener('wheel', this.handleInteraction);
     this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
@@ -1116,6 +1338,7 @@ export class StationExperience {
     this.canvas.removeEventListener('keydown', this.handleCanvasKeydown);
     this.motionQuery.removeEventListener('change', this.handleMotionPreferenceChange);
     this.controls.removeEventListener('start', this.handleUserInterrupt);
+    document.removeEventListener('fullscreenchange', this.handleFullscreenChange);
     this.controls.dispose();
     this.timer.dispose();
     this.hud.dispose();
