@@ -2403,13 +2403,27 @@ kbd {
 }
 
 /* ------------------------------------------------------------------ */
-/* 演示模式：大字号、少注释，适配投影与远距离观看                       */
+/* 演示模式：投影可读性优先 — 大字号、高对比、精简次要读数、全屏联动     */
 /* ------------------------------------------------------------------ */
 
+.app-is-presenting {
+  /* 投影仪普遍偏灰、对比度低：提高线条与次要文字的亮度作为补偿 */
+  --bone-dim: rgba(236, 228, 213, 0.84);
+  --bone-faint: rgba(236, 228, 213, 0.6);
+  --bone-ghost: rgba(236, 228, 213, 0.24);
+  --rule: rgba(236, 228, 213, 0.26);
+  --rule-strong: rgba(236, 228, 213, 0.44);
+  /* 字号变大后底部索引需要多一点呼吸空间 */
+  --index-h: 118px;
+}
+
+/* 收起英文副标题、英文小注与操作提示，只保留观众要读的中文信息 */
 .app-is-presenting .masthead__kicker,
 .app-is-presenting .masthead__sub,
 .app-is-presenting .telemetry__en,
-.app-is-presenting .telemetry__foot,
+.app-is-presenting .telemetry__disclaimer,
+.app-is-presenting .telemetry__row dt small,
+.app-is-presenting .orbit-diagram,
 .app-is-presenting .index__en,
 .app-is-presenting .index__hint,
 .app-is-presenting .index__meta,
@@ -2422,74 +2436,305 @@ kbd {
 }
 
 .app-is-presenting .masthead__title {
-  font-size: clamp(38px, 4.2vw, 56px);
+  font-size: clamp(40px, 4.6vw, 62px);
+  text-shadow: 0 3px 24px rgba(0, 0, 0, 0.9);
 }
 
 .app-is-presenting .telemetry {
-  width: 300px;
+  width: 312px;
+  padding-left: 20px;
+  border-left-color: var(--rule-strong);
+}
+
+.app-is-presenting .telemetry__head {
+  padding-bottom: 12px;
 }
 
 .app-is-presenting .telemetry__head span:first-child {
-  font-size: 19px;
+  font-size: 20px;
+}
+
+.app-is-presenting .telemetry__row {
+  padding: 11px 0;
 }
 
 .app-is-presenting .telemetry__row dt {
-  font-size: 13px;
-  letter-spacing: 0.12em;
+  font-size: 14px;
+  letter-spacing: 0.14em;
 }
 
 .app-is-presenting .telemetry__row dd b {
-  font-size: 27px;
+  font-size: 30px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
 }
 
 .app-is-presenting .telemetry__row dd i {
-  font-size: 10px;
+  font-size: 11px;
 }
 
-.app-is-presenting .orbit-diagram__readout {
-  gap: 6px;
-  font-size: 10px;
+.app-is-presenting .telemetry__row--wide dd b,
+.app-is-presenting .telemetry__row dd.is-config {
+  font-size: 14px;
 }
 
+.app-is-presenting .telemetry__foot {
+  padding-top: 13px;
+  color: var(--bone-dim);
+  font-size: 11px;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+}
+
+.app-is-presenting .telemetry__foot b {
+  color: var(--bone);
+}
+
+/* 标注：整体放大；当前讲解对象再加一档并加深色底板，远距离也能锁定 */
 .app-is-presenting .label {
   gap: 9px;
-  max-width: 220px;
+  max-width: 210px;
+  min-height: 24px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
 }
 
 .app-is-presenting .label__no {
   padding: 2px 5px;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .app-is-presenting .label__name {
-  font-size: 14.5px;
-  letter-spacing: 0.1em;
-}
-
-.app-is-presenting .controls__btn {
-  font-size: 13px;
-}
-
-.app-is-presenting .index__name {
   font-size: 15px;
+  letter-spacing: 0.11em;
+}
+
+/* 选中态在演示模式下加底板；内边距控制在一行高度内，避免引线排布被撑开 */
+.app-is-presenting .label.is-active {
+  padding: 3px 8px;
+  background: rgba(5, 6, 8, 0.82);
+  box-shadow: 0 0 0 1px rgba(236, 228, 213, 0.2);
+}
+
+.app-is-presenting .label.is-active .label__no {
+  border-color: var(--red);
+  background: rgba(194, 42, 44, 0.55);
+  color: #fff1ed;
+}
+
+.app-is-presenting .label.is-active .label__name {
+  font-size: 17px;
+  letter-spacing: 0.12em;
+}
+
+/* 档案卡与讲解卡同步放大，投影下正文仍可读 */
+.app-is-presenting .module-card {
+  width: 452px;
+  padding: 28px 30px 70px;
+}
+
+.app-is-presenting .module-card h2 {
+  font-size: 32px;
+}
+
+.app-is-presenting .module-card__eyebrow {
+  font-size: 10.5px;
+}
+
+.app-is-presenting #card-index {
+  width: 26px;
+  height: 26px;
+  font-size: 11px;
+}
+
+.app-is-presenting .module-card__close {
+  width: 32px;
+  height: 32px;
+}
+
+.app-is-presenting .module-card__close span {
+  width: 13px;
+}
+
+.app-is-presenting .module-card__desc {
+  font-size: 15px;
+  line-height: 1.9;
+}
+
+.app-is-presenting .module-card__section dt {
+  font-size: 11.5px;
+}
+
+.app-is-presenting .module-card__section dd {
+  font-size: 14.5px;
+  line-height: 1.85;
+}
+
+.app-is-presenting .module-card__specs dt {
+  font-size: 10.5px;
+}
+
+.app-is-presenting .module-card__specs dd {
+  font-size: 15.5px;
+}
+
+/* 放大后的正文更长，底部印章会压住正在阅读的段落 */
+.app-is-presenting .module-card__stamp {
+  display: none;
+}
+
+.app-is-presenting .tour {
+  width: min(452px, calc(100vw - var(--edge) * 2));
+  padding: 20px 24px 18px;
+}
+
+.app-is-presenting .tour__counter {
+  font-size: 11.5px;
+}
+
+.app-is-presenting .tour__title {
+  font-size: 25px;
+}
+
+.app-is-presenting .tour__text {
+  font-size: 14.5px;
+  line-height: 1.85;
+}
+
+.app-is-presenting .tour__next {
+  font-size: 11.5px;
+}
+
+.app-is-presenting .tour__btn {
+  padding: 7px 12px;
+  font-size: 11.5px;
+}
+
+/* 对接面板与控制栏：字号提升的同时加深底色，避免压在明亮地景上 */
+.app-is-presenting .mission {
+  width: min(420px, calc(100vw - 48px));
+  padding: 15px 20px 14px;
+  border-color: var(--rule-strong);
+  background: rgba(5, 6, 8, 0.86);
+}
+
+.app-is-presenting .mission__head span:first-child {
+  font-size: 16px;
 }
 
 .app-is-presenting .mission__stage b {
   font-size: 15px;
 }
 
-.app-is-presenting .mission__desc,
-.app-is-presenting .tour__text {
-  font-size: 13.5px;
-  line-height: 1.8;
+.app-is-presenting .mission__stage span {
+  font-size: 17px;
 }
 
-.app-is-presenting .tour__next {
+.app-is-presenting .mission__desc {
+  font-size: 13px;
+}
+
+.app-is-presenting .mission__btn {
+  padding: 6px 12px;
   font-size: 11px;
 }
 
-.app-is-presenting .tour__btn {
-  font-size: 11.5px;
+.app-is-presenting .controls {
+  border-color: var(--rule-strong);
+  background: rgba(5, 6, 8, 0.84);
+}
+
+/* 演示期间只留“退出演示”入口，其余操作交给快捷键，避免横幅压住画面 */
+.app-is-presenting .controls__btn:not([data-action='present']) {
+  display: none;
+}
+
+.app-is-presenting .controls__btn {
+  padding: 11px 17px;
+  font-size: 13px;
+}
+
+.app-is-presenting .index__name {
+  font-size: 15px;
+  letter-spacing: 0.06em;
+}
+
+.app-is-presenting .index__no {
+  font-size: 11px;
+}
+
+.app-is-presenting .toast {
+  padding: 10px 20px;
+  font-size: 13px;
+}
+
+/* 窄屏仍可通过 P 键进入演示模式：保持原有紧凑布局，只放大字号 */
+@media (max-width: 860px) {
+  .app-is-presenting {
+    --index-h: 104px;
+  }
+
+  .app-is-presenting .telemetry {
+    width: 208px;
+  }
+
+  .app-is-presenting .telemetry__row dd b {
+    font-size: 20px;
+  }
+
+  .app-is-presenting .masthead__title {
+    font-size: clamp(30px, 5vw, 40px);
+  }
+
+  .app-is-presenting .tour,
+  .app-is-presenting .module-card {
+    width: min(360px, calc(100vw - 40px));
+  }
+}
+
+@media (max-width: 700px) {
+  .app-is-presenting {
+    --index-h: 96px;
+  }
+
+  /* 手机端遥测已改为顶部横向条，不能套用桌面固定宽度 */
+  .app-is-presenting .telemetry {
+    width: auto;
+  }
+
+  .app-is-presenting .telemetry__row dd b {
+    font-size: 18px;
+  }
+
+  .app-is-presenting .masthead__title {
+    font-size: clamp(26px, 5vw, 34px);
+  }
+
+  .app-is-presenting .tour {
+    width: calc(100vw - 28px);
+  }
+
+  .app-is-presenting .module-card {
+    width: min(340px, calc(100vw - 28px));
+  }
+
+  .app-is-presenting .label {
+    gap: 6px;
+    max-width: 150px;
+  }
+
+  .app-is-presenting .label__no {
+    font-size: 10.5px;
+  }
+
+  .app-is-presenting .label__name {
+    font-size: 12.5px;
+  }
+
+  .app-is-presenting .label.is-active .label__name {
+    font-size: 14px;
+  }
+
+  .app-is-presenting .index__name {
+    font-size: 12.5px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

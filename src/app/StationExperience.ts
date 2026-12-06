@@ -173,6 +173,8 @@ export class StationExperience {
 
   private elapsed = 0;
   private autoRotateEnabled = true;
+  /** 演示模式是否请求并持有了全屏；退出时只关闭自己打开的全屏。 */
+  private presentationFullscreen = false;
   private readonly motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   private reducedMotion = this.motionQuery.matches;
   private loaded = false;
@@ -302,6 +304,9 @@ export class StationExperience {
       },
       onToggleFullscreen: () => {
         this.toggleFullscreen();
+      },
+      onPresentationChange: (active) => {
+        this.setPresentationFullscreen(active);
       },
     });
     this.setWarp(this.warpSteps[this.warpIndex]!);
@@ -1073,8 +1078,44 @@ export class StationExperience {
     request.catch(() => this.hud.showToast('当前浏览器不支持全屏'));
   }
 
+  /** 演示模式联动全屏：进入时请求全屏，退出时只关闭由演示模式打开的全屏。 */
+  private setPresentationFullscreen(active: boolean): void {
+    if (active) {
+      if (document.fullscreenElement !== null) {
+        return;
+      }
+      const request = document.documentElement.requestFullscreen?.();
+      if (request === undefined) {
+        return;
+      }
+      request
+        .then(() => {
+          this.presentationFullscreen = true;
+          // 请求期间用户可能已经退出演示模式，此时立刻收回全屏
+          if (!this.hud.isPresenting) {
+            this.setPresentationFullscreen(false);
+          }
+        })
+        .catch(() => {
+          this.presentationFullscreen = false;
+        });
+      return;
+    }
+
+    if (!this.presentationFullscreen) {
+      return;
+    }
+    this.presentationFullscreen = false;
+    document.exitFullscreen?.()?.catch(() => undefined);
+  }
+
   private readonly handleFullscreenChange = (): void => {
-    this.hud.setFullscreen(document.fullscreenElement !== null);
+    const active = document.fullscreenElement !== null;
+    // 用户按 Esc 直接退出全屏时，同步释放演示模式对全屏的持有标记
+    if (!active) {
+      this.presentationFullscreen = false;
+    }
+    this.hud.setFullscreen(active);
   };
 
   /**

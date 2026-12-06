@@ -34,6 +34,8 @@ export interface HudCallbacks {
   onToggleFullscreen: () => void;
   onSelectionChange?: (id: string | undefined) => void;
   onLabelsChange?: (visible: boolean) => void;
+  /** 演示模式开关；应用层据此联动全屏。 */
+  onPresentationChange?: (active: boolean) => void;
 }
 
 function requireElement<T extends Element>(selector: string): T {
@@ -317,12 +319,25 @@ export class Hud {
     this.orbitButton.setAttribute('aria-pressed', String(enabled));
   }
 
-  /** 演示模式：放大字号并收起细注释，适配投影与远距离观看。 */
+  /** 演示模式是否开启，供全屏联动判断当前状态。 */
+  get isPresenting(): boolean {
+    return this.app.classList.contains('app-is-presenting');
+  }
+
+  /**
+   * 演示模式：放大字号、提高对比度、收起次要读数并联动全屏，
+   * 面向投影与远距离观看；再按一次恢复常规视图。
+   */
   togglePresentation(): void {
-    const active = !this.app.classList.contains('app-is-presenting');
+    const active = !this.isPresenting;
     this.app.classList.toggle('app-is-presenting', active);
     this.presentButton.classList.toggle('is-active', active);
     this.presentButton.setAttribute('aria-pressed', String(active));
+    // 演示模式收起其余控制，按钮同时充当退出入口
+    this.presentButton.textContent = active ? '退出演示' : '演示模式';
+    // 字号变化会改变标注实际宽高，下一帧重新测量后再参与引线排布
+    window.requestAnimationFrame(() => this.measureLabels());
+    this.callbacks.onPresentationChange?.(active);
     this.showToast(active ? '演示模式已开启 · 按 P 退出' : '演示模式已关闭');
   }
 
@@ -636,11 +651,16 @@ export class Hud {
 
     // 工程制图式标注：标注不再浮在模型上，而是排到画面两侧的窄列里，
     // 用折线引线指回舱段，避免七个黑框压在空间站主体上。
+    const presenting = this.isPresenting;
     const edge = Math.min(26, Math.max(16, width * 0.035));
-    const columnWidth = Math.min(132, Math.max(84, width * 0.17));
+    // 演示模式字号更大，标注列同步加宽，避免长舱段名挤进模型区
+    const columnWidth = presenting
+      ? Math.min(178, Math.max(108, width * 0.2))
+      : Math.min(132, Math.max(84, width * 0.17));
     const leftInner = edge + columnWidth;
     const rightInner = width - edge - columnWidth;
-    const bottomLimit = height - 116;
+    // 演示模式索引栏更高，底部留白同步上移
+    const bottomLimit = height - (presenting ? 132 : 116);
 
     const masthead = this.masthead;
     const telemetry = this.telemetry;
@@ -650,6 +670,11 @@ export class Hud {
       telemetry && telemetry.offsetParent !== null ? telemetry.getBoundingClientRect().bottom : 0;
     const leftTop = Math.max(96, mastheadBottom + 26);
     const rightTop = Math.max(96, telemetryBottom + 26);
+    // 演示模式控制栏只留退出按钮，仍按它的顶部收住右侧标注，避免按钮压住最后一条
+    const rightLimit =
+      presenting && this.controls.offsetParent !== null
+        ? Math.min(bottomLimit, this.controls.getBoundingClientRect().top - 10)
+        : bottomLimit;
 
     camera.getWorldDirection(this.forward);
     station.root.updateWorldMatrix(true, false);
@@ -726,7 +751,8 @@ export class Hud {
       items.sort((a, b) => a.anchorY - b.anchorY);
 
       const top = side ? leftTop : rightTop;
-      const available = bottomLimit - top;
+      const limit = side ? bottomLimit : rightLimit;
+      const available = limit - top;
       const heights = items.map(
         (item) => this.labelSize.get(item.button.dataset.id ?? '')?.height ?? 20,
       );
@@ -745,7 +771,7 @@ export class Hud {
         cursor = y + tallest + gap;
       }
       const overflow =
-        positions.length > 0 ? positions[positions.length - 1]! + tallest / 2 - bottomLimit : 0;
+        positions.length > 0 ? positions[positions.length - 1]! + tallest / 2 - limit : 0;
       if (overflow > 0) {
         for (let index = 0; index < positions.length; index += 1) {
           positions[index] = Math.max(top + tallest / 2, positions[index]! - overflow);
@@ -753,7 +779,7 @@ export class Hud {
       }
 
       items.forEach((item, index) => {
-        const y = THREE.MathUtils.clamp(positions[index]!, top + tallest / 2, bottomLimit);
+        const y = THREE.MathUtils.clamp(positions[index]!, top + tallest / 2, limit);
         const size = this.labelSize.get(item.button.dataset.id ?? '') ?? { width: 96, height: 20 };
         const labelWidth = Math.min(size.width, columnWidth);
         const id = item.button.dataset.id ?? '';
@@ -867,6 +893,8 @@ export class Hud {
     this.card.inert = false;
     this.app.classList.add('app-is-focused');
     this.cardClose.focus({ preventScroll: true });
+    // 选中态在演示模式下会增加底板内边距，标注宽高随之变化
+    window.requestAnimationFrame(() => this.measureLabels());
     this.callbacks.onSelectionChange?.(hotspot.id);
   }
 
@@ -888,6 +916,7 @@ export class Hud {
       this.previousFocus.focus({ preventScroll: true });
     }
     this.previousFocus = null;
+    window.requestAnimationFrame(() => this.measureLabels());
     this.callbacks.onSelectionChange?.(undefined);
   }
 
