@@ -11,14 +11,8 @@ describe('飞船尺寸常量', () => {
   });
 
   it('神舟三段舱体首尾相接', () => {
-    expect(SHENZHOU.ORBITAL.start + SHENZHOU.ORBITAL.length).toBeCloseTo(
-      SHENZHOU.CAPSULE.start,
-      5,
-    );
-    expect(SHENZHOU.CAPSULE.start + SHENZHOU.CAPSULE.length).toBeCloseTo(
-      SHENZHOU.SERVICE.start,
-      5,
-    );
+    expect(SHENZHOU.ORBITAL.start + SHENZHOU.ORBITAL.length).toBeCloseTo(SHENZHOU.CAPSULE.start, 5);
+    expect(SHENZHOU.CAPSULE.start + SHENZHOU.CAPSULE.length).toBeCloseTo(SHENZHOU.SERVICE.start, 5);
   });
 
   it('天舟总长等于发动机末端', () => {
@@ -31,14 +25,8 @@ describe('飞船尺寸常量', () => {
   });
 
   it('天舟货舱与服务舱相接且止于尾帽', () => {
-    expect(TIANZHOU.CARGO.start + TIANZHOU.CARGO.length).toBeCloseTo(
-      TIANZHOU.SERVICE.start,
-      5,
-    );
-    expect(TIANZHOU.SERVICE.start + TIANZHOU.SERVICE.length).toBeCloseTo(
-      TIANZHOU.AFT_CAP.start,
-      5,
-    );
+    expect(TIANZHOU.CARGO.start + TIANZHOU.CARGO.length).toBeCloseTo(TIANZHOU.SERVICE.start, 5);
+    expect(TIANZHOU.SERVICE.start + TIANZHOU.SERVICE.length).toBeCloseTo(TIANZHOU.AFT_CAP.start, 5);
   });
 
   it('翼展与公开规格一致', () => {

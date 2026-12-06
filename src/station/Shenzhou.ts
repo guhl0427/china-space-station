@@ -86,7 +86,13 @@ export function createShenzhou(materials: StationMaterials): THREE.Group {
     group.add(ring);
   }
 
-  const orbitalGold = cylinderX(orbital.radius + 0.015, orbital.radius + 0.015, 0.28, materials.gold, 64);
+  const orbitalGold = cylinderX(
+    orbital.radius + 0.015,
+    orbital.radius + 0.015,
+    0.28,
+    materials.gold,
+    64,
+  );
   orbitalGold.position.x = orbital.start + 0.47;
   group.add(orbitalGold);
 
@@ -120,12 +126,24 @@ export function createShenzhou(materials: StationMaterials): THREE.Group {
   group.add(capsule);
 
   // 推进服务舱
-  const serviceShell = cylinderX(service.radius, service.radius, service.length, materials.hull, 64);
+  const serviceShell = cylinderX(
+    service.radius,
+    service.radius,
+    service.length,
+    materials.hull,
+    64,
+  );
   serviceShell.position.x = serviceCenter;
   group.add(serviceShell);
 
   for (const x of [service.start + 0.3, serviceCenter, service.start + service.length - 0.3]) {
-    const goldBand = cylinderX(service.radius + 0.04, service.radius + 0.04, 0.3, materials.gold, 64);
+    const goldBand = cylinderX(
+      service.radius + 0.04,
+      service.radius + 0.04,
+      0.3,
+      materials.gold,
+      64,
+    );
     goldBand.position.x = x;
     group.add(goldBand);
   }

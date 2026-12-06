@@ -48,7 +48,13 @@ export function createTianzhou(materials: StationMaterials): THREE.Group {
   cargoGold.position.x = cargo.start + 0.75;
   group.add(cargoGold);
 
-  const cargoBand = cylinderX(cargo.radius + 0.02, cargo.radius + 0.02, 0.22, materials.darkMetal, 72);
+  const cargoBand = cylinderX(
+    cargo.radius + 0.02,
+    cargo.radius + 0.02,
+    0.22,
+    materials.darkMetal,
+    72,
+  );
   cargoBand.position.x = cargo.start + 4.4;
   group.add(cargoBand);
 
@@ -61,12 +67,24 @@ export function createTianzhou(materials: StationMaterials): THREE.Group {
   group.add(flag);
 
   // 推进舱
-  const serviceShell = cylinderX(service.radius, service.radius, service.length, materials.hull, 64);
+  const serviceShell = cylinderX(
+    service.radius,
+    service.radius,
+    service.length,
+    materials.hull,
+    64,
+  );
   serviceShell.position.x = serviceCenter;
   group.add(serviceShell);
 
   for (const x of [service.start + 0.4, serviceCenter, service.start + service.length - 0.4]) {
-    const goldBand = cylinderX(service.radius + 0.025, service.radius + 0.025, 0.34, materials.gold, 64);
+    const goldBand = cylinderX(
+      service.radius + 0.025,
+      service.radius + 0.025,
+      0.34,
+      materials.gold,
+      64,
+    );
     goldBand.position.x = x;
     group.add(goldBand);
   }

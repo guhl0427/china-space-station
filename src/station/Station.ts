@@ -860,12 +860,7 @@ export class Station {
 
     // 静态舱体合批：减去大量独立管路、桁架与环件的 draw call。
     // 柔性翼、机械臂与两艘飞船保留独立对象，动画与对接不受影响。
-    const kept = [
-      ...this.animatedWings.map((entry) => entry.object),
-      this.arm,
-      shenzhou,
-      tianzhou,
-    ];
+    const kept = [...this.animatedWings.map((entry) => entry.object), this.arm, shenzhou, tianzhou];
     const reduced = batchStaticMeshes(this.root, kept);
     if (import.meta.env.DEV) {
       console.info(`静态合批完成，减少 ${reduced} 个 draw call`);
@@ -1021,8 +1016,7 @@ export class Station {
         info: {
           title: '大型柔性太阳翼',
           en: 'FLEXIBLE SOLAR ARRAY',
-          description:
-            `实验舱各配置两套柔性太阳翼，单翼展开长度 ${LAB_WING_LENGTH} 米，双翼展开跨度超过 55 米，是空间站的主要能源。`,
+          description: `实验舱各配置两套柔性太阳翼，单翼展开长度 ${LAB_WING_LENGTH} 米，双翼展开跨度超过 55 米，是空间站的主要能源。`,
           narrative: {
             what: `两座实验舱各配置两套柔性太阳翼，单翼展开长 ${LAB_WING_LENGTH} 米，双翼跨度超过 55 米。`,
             why: '空间站每 90 多分钟经历一次日照与地影，真实机构采用双自由度驱动让翼面持续对日；本模型演示单轴对日。柔性基板发射时可折叠收拢，节省整流罩空间。',
