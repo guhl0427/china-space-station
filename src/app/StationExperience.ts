@@ -1221,12 +1221,20 @@ export class StationExperience {
   }
 
   private stepTour(direction: number): void {
-    if (!this.tour) {
+    const tour = this.tour;
+    if (!tour) {
       return;
     }
-    const total = TOUR_STEPS.length;
-    this.tour.index = (this.tour.index + direction + total) % total;
-    this.gotoTourStep(this.tour.index);
+    const next = tour.index + direction;
+    // 演示是线性的：最后一镜再按“下一镜”直接进入对接，第一镜按“上一镜”停住
+    if (next >= TOUR_STEPS.length) {
+      this.finishTour();
+      return;
+    }
+    if (next < 0) {
+      return;
+    }
+    this.gotoTourStep(next);
   }
 
   private gotoTourStep(index: number): void {
