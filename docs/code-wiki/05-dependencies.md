@@ -92,13 +92,20 @@ Station
 
 ## 3. 静态资源依赖
 
-| 资源                                 | 引用位置         | 加载方式                                                    | 说明                                 |
-| ------------------------------------ | ---------------- | ----------------------------------------------------------- | ------------------------------------ |
-| `public/textures/earth_day.jpg`      | `Environment.ts` | `TextureLoader(manager)`，`SRGBColorSpace`，`anisotropy 16` | 约 1.23 MB                           |
-| `public/textures/earth_night.jpg`    | 同上             | 同上                                                        | 约 190 KB（城市灯光）                |
-| `public/textures/earth_clouds_2k.jpg` | 同上             | `NoColorSpace`（密度数据），`anisotropy 16`                 | 约 260 KB（2K 云层密度图）           |
-| `public/textures/earth_specular.jpg` | 同上             | 同上                                                        | 约 218 KB（海面高光通道）            |
-| `public/favicon.svg`                 | `index.html`     | `<link rel="icon">`                                         | 站点图标                             |
+| 资源                                  | 引用位置         | 加载方式                                                    | 说明                                        |
+| ------------------------------------- | ---------------- | ----------------------------------------------------------- | ------------------------------------------- |
+| `public/textures/earth_day_8k.jpg`    | `Environment.ts` | `TextureLoader(manager)`，`SRGBColorSpace`，`anisotropy 16` | 8192×4096 日面，4.6 MB                      |
+| `public/textures/earth_day_4k.jpg`    | 同上             | 同上                                                        | 4096×2048 日面，1.5 MB（低档位/小纹理上限） |
+| `public/textures/earth_clouds_8k.jpg` | 同上             | `NoColorSpace`（密度数据）+ `RedFormat`，`anisotropy 16`    | 8192×4096 云层密度，11.6 MB                 |
+| `public/textures/earth_clouds_4k.jpg` | 同上             | 同上                                                        | 4096×2048 云层密度，3.4 MB                  |
+| `public/textures/earth_normal_8k.png` | 同上             | `NoColorSpace`，`anisotropy 16`                             | 8192×4096 地形法线，9.1 MB（高档位）        |
+| `public/textures/earth_normal_4k.png` | 同上             | 同上                                                        | 4096×2048 地形法线，2.1 MB                  |
+| `public/textures/earth_night_4k.jpg`  | 同上             | `SRGBColorSpace`，`anisotropy 16`                           | 4096×2048 城市灯光，0.6 MB                  |
+| `public/textures/earth_night_8k.jpg`  | 同上             | 同上                                                        | 8192×4096 城市灯光，1.1 MB（高档位）        |
+| `public/textures/earth_water_4k.png`  | 同上             | `NoColorSpace` + `RedFormat`（陆地掩码），`anisotropy 16`   | 4096×2048 海陆掩码，0.5 MB                  |
+| `public/favicon.svg`                  | `index.html`     | `<link rel="icon">`                                         | 站点图标                                    |
+
+贴图来自 Solar System Scope（solarsystemscope.com），CC BY 4.0；城市灯光与海陆掩码由其夜光图、高光图改编，署名见 `index.html` 的「素材来源」。日面与云层在 `textureTier !== 'low'` 且 `renderer.capabilities.maxTextureSize >= 8192` 时用 8K，法线与夜面只在 `textureTier === 'high'` 时用 8K。
 
 路径写作 `./textures/...`，配合 `vite.config.ts` 的 `base: './'`，构建后可直接部署到任意子路径。所有资产在 `dist/` 中保持独立文件（`assetsInlineLimit: 0`）。
 

@@ -373,6 +373,7 @@ export class StationExperience {
       this.renderer,
       this.manager,
       this.quality.shadowMapSize,
+      this.quality.tier,
     );
     this.reportProgress(0.68);
     await yieldToMain();

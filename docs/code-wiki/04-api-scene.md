@@ -6,7 +6,7 @@
 
 ## 1. `class SpaceEnvironment`
 
-`src/scene/Environment.ts`。构造参数：`(scene: THREE.Scene, renderer: THREE.WebGLRenderer, manager: THREE.LoadingManager)`。
+`src/scene/Environment.ts`。构造参数：`(scene, renderer, manager, shadowMapSize = 2048, textureTier: QualityTier = 'high')`。
 
 ### 1.1 常量
 
@@ -27,12 +27,12 @@
 ### 1.3 构造过程
 
 1. `scene.background = 0x010308`。
-2. 用 `TextureLoader(manager)` 加载 4 张地球贴图（`colorSpace = SRGB`、`anisotropy = 16`）：
-   - `./textures/earth_day.jpg`、`earth_night.jpg`、`earth_clouds_2k.jpg`、`earth_specular.jpg`。
-3. 地球 `SphereGeometry(6000, 160, 96)` + 自定义着色器；放在 `earthPivot`（位置 = `EARTH_CENTER`）内，朝向由星下点逐帧决定。
-4. 大气：内外两层 `BackSide` + `AdditiveBlending` + `depthWrite: false` 球壳（1.012R / 1.048R），含晨昏线暖色与朝向太阳的前向散射。
-5. 星空：`createStars()` 四层自定义 `Points` 着色器（暗星、中星、亮星与银河带），逐星控制大小、亮度与色温，固定种子 LCG。
-6. 灯光：
+2. 用 `TextureLoader(manager)` 加载地球贴图（`anisotropy = 16`）：日面 `earth_day_{8k,4k}.jpg`（sRGB）、云层 `earth_clouds_{8k,4k}.jpg`（线性 + `RedFormat`）、地形法线 `earth_normal_{8k,4k}.png`、夜面灯光 `earth_night_{8k,4k}.jpg`（sRGB）、海陆掩码 `earth_water_4k.png`（线性 + `RedFormat`）。日面与云层是否用 8K 由构造参数 `textureTier` 与 `renderer.capabilities.maxTextureSize` 共同决定，法线与夜面只在 `textureTier === 'high'` 时用 8K。
+3. 细节噪声体 `createDetailNoiseVolume()`（`textures.ts`）：64³ 可平铺三维值噪声，着色器按多个尺度采样，补充贴图分辨率之外的细节。
+4. 地球 `SphereGeometry(6000, 160, 96)` + 自定义着色器；放在 `earthPivot`（位置 = `EARTH_CENTER`）内，朝向由星下点逐帧决定。
+5. 大气：内外两层 `BackSide` + `AdditiveBlending` + `depthWrite: false` 球壳（1.012R / 1.048R），含晨昏线暖色与朝向太阳的前向散射。
+6. 星空：`createStars()` 四层自定义 `Points` 着色器（暗星、中星、亮星与银河带），逐星控制大小、亮度与色温，固定种子 LCG。
+7. 灯光：
 
 | 灯光         | 颜色                  | 强度 | 用途                                                                         |
 | ------------ | --------------------- | ---- | ---------------------------------------------------------------------------- |
@@ -42,8 +42,8 @@
 | `panelFill`  | `0x7fa6cf`            | 0.28 | 相机方向弱补光，抬起背光翼面                                                 |
 | `hemisphere` | `0x7aa6c8 / 0x0a1014` | 0.1  | 半球环境光                                                                   |
 
-7. 环境反射：`createEnvironmentTexture(sunDirection)` → `PMREMGenerator.fromEquirectangular()` → `scene.environment`，`environmentIntensity = 0.6`。
-8. 太阳精灵：位置 = 太阳方向 × 21000，缩放 2100，加法混合，`toneMapped: false`。
+8. 环境反射：`createEnvironmentTexture(sunDirection)` → `PMREMGenerator.fromEquirectangular()` → `scene.environment`，`environmentIntensity = 0.6`。
+9. 太阳精灵：位置 = 太阳方向 × 21000，缩放 2100，加法混合，`toneMapped: false`。
 
 ### 1.4 `update(elapsed, sunDirection, sunlight, subpoint)`
 
@@ -72,12 +72,14 @@ sunSprite α  = 0.25 + lit × 0.75
 
 ### 1.5 地球着色器要点
 
-- 日面贴图做 8% 降饱和（避免“明信片艳蓝”）；
-- 云层：2K 密度图，主覆盖度 + 3 个尺度（×3.6 / ×9.2 / ×22）细节，细节只作用在云体边缘；额外用 `cloudShadow` 压暗地表 26%；
-- 海面高光：Blinn-Phong 指数 120，乘以 `earth_specular` 红通道与日照；
-- 晨昏线：暖色 `(1.18, 1.0, 0.84)` 混合；
-- 夜面：城市灯光 × `(1 − daylight) × 1.5`；
-- 大气边缘：`fresnel = pow(1 − dot(N,V), 3.4)` 叠加蓝色。
+- 日面：纹素级反锐化掩模（`uSharpen`，`uDayTexel` 为贴图纹素尺寸）+ 10% 降饱和（`uSaturation`）；
+- 细节：三维噪声体按 4 个尺度采样，低频用于陆地微起伏（屏幕空间导数求法线，`uBump`）与云缘侵蚀，高频用于像素级颗粒与海面高光破碎（`uDetail`）；
+- 地形：法线贴图按 `uRelief` 放大（原始幅度极弱）后与切线基合成，陆地受光取扰动法线与太阳的夹角，并设 `daylight × 0.55` 的下限防止低太阳高度角下出现纯黑条带；
+- 云层：密度图 + 噪声侵蚀，云影与云体受光都沿太阳在切平面上的方向偏移采样（`arcToUv` 负责把地表弧度换算成 UV）；
+- 海面高光：两个 Blinn-Phong 瓣（指数 96 与 20），乘以 `(1 − land)` 与日照；
+- 晨昏线：暖色 `(1.24, 1.0, 0.78)` 混合；
+- 夜面：城市灯光 × `(1 − daylight)^1.25 × 2.45`，被云遮挡部分压暗 70%；
+- 大气边缘：`fresnel = pow(1 − dot(N,V), 3)` 叠加蓝色。
 
 ---
 

@@ -118,7 +118,7 @@ npm run format:check # Prettier 校验
 - **构建**：Vite `8`（`base: './'`、`target: es2022`）
 - **语言**：TypeScript `6`（`strict`、`noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`）
 - **样式**：原生 CSS，设计令牌 + 响应式断点（1181 / 1180 / 1100 / 860 / 700 / 430 px）
-- **资源**：唯一外部贴图为 `public/textures/` 下的四张地球贴图，其余全部程序化生成
+- **资源**：外部贴图只有 `public/textures/` 下的地球贴图（日面、云层、法线、夜面灯光、海陆掩码，8K/4K 两套按画质档位选用），其余全部程序化生成
 
 ---
 
@@ -139,7 +139,7 @@ china-space-station/
 │  ├─ styles/main.css         # 全部 HUD 样式与响应式
 │  ├─ ui/Hud.ts               # 标注、纸卡、遥测、任务、导览、工具与提示
 │  └─ **/*.test.ts            # Vitest 单元测试（5 个文件 / 25 个用例）
-├─ public/textures/           # 地球日面/夜面/云层/镜面贴图
+├─ public/textures/           # 地球日面/云层/法线/夜面灯光/海陆掩码贴图
 └─ docs/code-wiki/            # 完整 Code Wiki 文档
 ```
 

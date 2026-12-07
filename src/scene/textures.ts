@@ -763,6 +763,106 @@ export function createSunSpriteTexture(): THREE.CanvasTexture {
 }
 
 /* ------------------------------------------------------------------ */
+/* 地球细节噪声体                                                       */
+/* ------------------------------------------------------------------ */
+
+function latticeValue(
+  lattice: Float32Array,
+  period: number,
+  x: number,
+  y: number,
+  z: number,
+): number {
+  return lattice[(z * period + y) * period + x] ?? 0;
+}
+
+/**
+ * 可平铺的三维值噪声体，三个倍频程已烘焙进体数据。
+ * 地球着色器按多个尺度采样它，为陆地与云缘补上贴图分辨率之外的高频细节；
+ * 用三维坐标采样可以避开等距柱状贴图在两极的拉伸与接缝。
+ */
+export function createDetailNoiseVolume(size = 64): THREE.Data3DTexture {
+  const rng = mulberry32(90210);
+  const periods = [8, 16, 32];
+  const weights = [1, 0.5, 0.25];
+  const lattices = periods.map((period) => {
+    const values = new Float32Array(period * period * period);
+    for (let index = 0; index < values.length; index += 1) {
+      values[index] = rng();
+    }
+    return values;
+  });
+
+  const smooth = (t: number): number => t * t * (3 - 2 * t);
+  const field = new Float32Array(size * size * size);
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  let offset = 0;
+
+  for (let z = 0; z < size; z += 1) {
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        let value = 0;
+        for (let octave = 0; octave < periods.length; octave += 1) {
+          const period = periods[octave] ?? 8;
+          const lattice = lattices[octave] ?? lattices[0]!;
+          const fx = (x / size) * period;
+          const fy = (y / size) * period;
+          const fz = (z / size) * period;
+          const x0 = Math.floor(fx);
+          const y0 = Math.floor(fy);
+          const z0 = Math.floor(fz);
+          const tx = smooth(fx - x0);
+          const ty = smooth(fy - y0);
+          const tz = smooth(fz - z0);
+          const x1 = (x0 + 1) % period;
+          const y1 = (y0 + 1) % period;
+          const z1 = (z0 + 1) % period;
+          const c00 =
+            latticeValue(lattice, period, x0, y0, z0) * (1 - tx) +
+            latticeValue(lattice, period, x1, y0, z0) * tx;
+          const c10 =
+            latticeValue(lattice, period, x0, y1, z0) * (1 - tx) +
+            latticeValue(lattice, period, x1, y1, z0) * tx;
+          const c01 =
+            latticeValue(lattice, period, x0, y0, z1) * (1 - tx) +
+            latticeValue(lattice, period, x1, y0, z1) * tx;
+          const c11 =
+            latticeValue(lattice, period, x0, y1, z1) * (1 - tx) +
+            latticeValue(lattice, period, x1, y1, z1) * tx;
+          const lower = c00 * (1 - ty) + c10 * ty;
+          const upper = c01 * (1 - ty) + c11 * ty;
+          value += (weights[octave] ?? 0) * (lower * (1 - tz) + upper * tz);
+        }
+        field[offset] = value;
+        min = Math.min(min, value);
+        max = Math.max(max, value);
+        offset += 1;
+      }
+    }
+  }
+
+  const data = new Uint8Array(field.length);
+  const scale = 255 / (max - min);
+  for (let index = 0; index < field.length; index += 1) {
+    data[index] = Math.round(((field[index] ?? 0) - min) * scale);
+  }
+
+  const texture = new THREE.Data3DTexture(data, size, size, size);
+  texture.format = THREE.RedFormat;
+  texture.type = THREE.UnsignedByteType;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.wrapR = THREE.RepeatWrapping;
+  texture.generateMipmaps = true;
+  texture.unpackAlignment = 1;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/* ------------------------------------------------------------------ */
 /* 环境反射贴图                                                         */
 /* ------------------------------------------------------------------ */
 
